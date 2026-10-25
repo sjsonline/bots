@@ -30640,6 +30640,9 @@ function crowdHold(m,r,wp,dt,skip){
   if(!o){r.holdT=0;return false}
   r.holdT=(r.holdT||0)+dt; if(r.holdT>2.5){r.holdT=0;r.holdOff=2;return false}   // never wait forever
   return true}
+// the player's robot never switches itself into defense (only the DEFEND boost does that): when it has nothing to do,
+// it waits and shows a hint over the robot every few seconds instead
+function idleHint(m,r,txt){if(r.hintT!=null&&m.t<r.hintT)return; r.hintT=m.t+10; m.fxText(r.x,r.y-1.4,txt,'#FF9F43')}
 // partners don't all wait on one spot
 function crowdWait(m,r,p){const mates=m.robots.filter(o=>o.A===r.A), i=mates.indexOf(r), off=[0,3.6,-3.6][i%3]||0, x=clamp(p.x+off,2,FW-2);
   return m.blocked(r,x,p.y)?p:{x,y:p.y}}
@@ -32957,8 +32960,8 @@ const G={
     // nothing left to fetch in END GAME: go park / climb early
     if(!r.held&&m.end-m.t<12&&!m.isAuto()&&(!r.task||r.task.type!=='climb')&&!m.source(r,'cube')){
       const sp=G.climbSpot(m,r);if(sp){m.release(r);r.task={type:'climb',spot:sp};m.setGoal(r,{type:'climb',x:sp.x,y:sp.y});return true}}
-    // field picked clean and the PORTAL is busy: go play defense for a bit
-    if(!r.held&&!r.task&&!m.isAuto()&&m.end-m.t>=12&&!m.source(r,'cube')){r.def=6;r.think=0}
+    // field picked clean and the PORTAL is busy: AI robots go play defense for a bit (the player chooses for themselves)
+    if(!r.held&&!r.task&&!m.isAuto()&&m.end-m.t>=12&&!m.source(r,'cube')){if(r.isPlayer)idleHint(m,r,'NO CUBES LEFT · TAP DEFEND?');else{r.def=6;r.think=0}}
     return false;
   },
   bias(m,r,t,plan){
@@ -34318,10 +34321,11 @@ const G={
     if(opts.length>1){const best=k=>Math.max(...m.targets(r,k).map(t=>t.val)), a=best('cone'), b=best('cube');if(Math.abs(a-b)>1.2) return a>b?'cone':'cube'}
     return null;
   },
-  /* nothing left this robot can score (e.g. a hybrid-only robot with a full HYBRID row): go play defense */
+  /* nothing left this robot can score (e.g. a hybrid-only robot with a full HYBRID row): AI partners go play defense,
+     the player's robot waits for the player to choose (DEFEND boost) */
   think(m,r){
     if(m.isAuto()||r.held||r.def>0||r.isPlayer&&r.manual) return false;
-    if(!m.G.pieceTypes.some(k=>m.can(r,k)&&m.targets(r,k).length)) r.def=8;
+    if(!m.G.pieceTypes.some(k=>m.can(r,k)&&m.targets(r,k).length)){if(r.isPlayer)idleHint(m,r,'NO OPEN NODE · TAP DEFEND?');else r.def=8}
     return false;
   },
   score(m,r,tg,made,{piece}){
@@ -36521,7 +36525,7 @@ function screenPractice(prev){
    A random install ID (no name, email or device info) plus small events: app opened, robot created, match played,
    replay / video / share / guide used. Batched, sent to the BOTS Admin database, never shown to other players.
    Players can turn it off from the main menu; the queue is dropped when they do. */
-const APP_VERSION='4.30';
+const APP_VERSION='4.31';
 const TELE_KEY='bots_usage_v1';
 const uuid4=()=>{if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();const b=new Uint8Array(16);crypto.getRandomValues(b);b[6]=b[6]&15|64;b[8]=b[8]&63|128;
   const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`};
@@ -36837,6 +36841,8 @@ if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('messa
 /* ---------- what's new: shown once after BOTS updates ----------
    Notes ship with the app. App-wide notes show for everyone; season notes only for seasons this player can play. */
 const WHATS_NEW=[
+  {v:'4.31',seasons:{2023:['Fixed: your robot no longer goes on defense by itself (or lights up DEFEND) when it has nothing left to score. Only the DEFEND button puts it on defense. When there’s no open node it waits and shows a hint.'],
+    2018:['Fixed: your robot no longer goes on defense by itself when the field runs out of cubes. Only the DEFEND button puts it on defense; otherwise it waits and shows a hint.']}},
   {v:'4.30',seasons:{2024:['New MODE buttons during a match: CYCLE (load and score), FEED (work your SOURCE and lob NOTES into the corner by your SPEAKER for your partners) and CLEANUP (sweep loose NOTES off the floor; needs a floor intake). Switch any time. Feeding pays off most with a slower robot and partners who score well.',
     'New SPEAKER RUSH boost replaces the FEED boost: 10 seconds of auto-aimed SPEAKER shots from further out, with faster spin-up and better accuracy.',
     'NOTES you feed into your corner are now yours: the other alliance won’t pick them up.']}},
