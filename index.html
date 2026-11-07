@@ -325,6 +325,7 @@ html.tv #app:has(#pv)>.pad{grid-column:2;grid-row:2;overflow-y:auto;padding-top:
 .piecebar button[data-mode].on{background:#8DB9FF;color:#0E1116}.piecebar button[data-mode=""].on{background:var(--text);color:#0E1116}
 .piecebar button[data-want=""].on{background:var(--text);color:#0E1116}
 .piecebar .pbheld{margin-left:auto;font-family:var(--disp);font-size:11px;color:var(--muted);letter-spacing:.06em}
+.piecebar.pb7{gap:4px}.piecebar.pb7 button{flex:1 1 0;min-width:0;padding:0 4px}   /* SCORE IN with 5+ choices (2025): buttons share the row */
 .league{display:flex;align-items:center;gap:10px}
 .league .lb{flex:1}
 </style>
@@ -31188,6 +31189,10 @@ SEASONS[2026].heightTag=(st,model)=>({ok:st.low,text:`${Math.round(model.height)
    RP: win 2 · tie 1 · complete a ROCKET · HAB docking (15+ climb points).
    Field in feet like REBUILT: alliance 'B' at the bottom, 'T' mirrored.
    ===================================================================== */
+/* SCORE IN for 2019: the CARGO SHIP or a ROCKET level (falls back to any open spot when that one is full) */
+const DS_GOALS=[{k:'ship',name:'SHIP',f:t=>t.kind==='ship',low:true},{k:'l1',name:'L1',f:t=>t.kind==='rocket'&&t.lv===1,low:true},
+  {k:'l2',name:'L2',f:t=>t.kind==='rocket'&&t.lv===2,need:st=>Math.max(st.reach,st.cargoReach)>=2,msg:'Your robot can’t reach ROCKET level 2'},
+  {k:'l3',name:'L3',f:t=>t.kind==='rocket'&&t.lv===3,need:st=>Math.max(st.reach,st.cargoReach)>=3,msg:'Your robot can’t reach ROCKET level 3'}];
 const DS={
   habLine:46.5,
   hab:{x0:6.5,x1:20.5,y0:46.5,yRaised:50.5},
@@ -31345,6 +31350,10 @@ class MatchDS{
     }
   }
   planOf(r){return r.abandoned||!r.strat||r.strat==='flex'?null:r.strat}
+  get goalModes(){return DS_GOALS}
+  setGoalMode(r,k){const md=k&&DS_GOALS.find(x=>x.k===k);
+    if(md&&md.need&&!md.need(r.st)) return {msg:md.msg};
+    r.goalMode=md?k:null; if(r.held&&r.task&&r.task.type==='place'&&!r.task.forced&&md&&!md.f(r.task.target)){this.release(r);r.goal=null;r.path=[]} r.think=0; return {ok:true}}
   setWant(r,piece){r.wantPiece=piece; if(piece&&r.task&&r.task.type==='get'&&r.task.piece!==piece){this.release(r);r.goal=null;r.path=[]} r.think=0}
   blank(){return {hatch:0,cargo:0,sand:0,hab:0,foul:0,hatchN:0,cargoN:0,autoPts:0}}
   mkShip(){const b=DS.bays.map((d,i)=>({hatch:null,cargo:false}));[2,3,5,6].forEach(i=>b[i].hatch='null');return b}   // null hatches pre-placed on 4 side bays
@@ -31423,8 +31432,8 @@ class MatchDS{
   }
   rkCovered(A,ri,lv){const h=this.rk[A][ri].hatch[lv-1];return !!(h[0]&&h[1])}
   avoiding(r,p){return !!(p&&r.avoid&&this.t<r.avoid.until&&Math.hypot(p.x-r.avoid.x,p.y-r.avoid.y)<1.5)}
-  bestTarget(r,piece){
-    let list=this.targets(r,piece); if(!list.length) return null;
+  bestTarget(r,piece,filter){
+    let list=this.targets(r,piece); if(filter) list=list.filter(filter); if(!list.length) return null;
     if(list.some(t=>!this.avoiding(r,t.spot))) list=list.filter(t=>!this.avoiding(r,t.spot));
     const A=r.A, rocketFocus=r.rr>0||r.st.reach>=2;
     let best=null,bs=1e9;
@@ -31479,7 +31488,7 @@ class MatchDS{
     // carrying something: go score it
     if(r.held){
       if(r.task&&r.task.forced){const sp=r.task.target.spot;this.setGoal(r,{type:'place',x:sp.x,y:sp.y});return}
-      if(!r.task||r.task.type!=='place'){const tg=this.bestTarget(r,r.held);
+      if(!r.task||r.task.type!=='place'){const md=r.goalMode&&t>=this.R.auto&&DS_GOALS.find(x=>x.k===r.goalMode), tg=(md&&this.bestTarget(r,r.held,md.f))||this.bestTarget(r,r.held);   // SCORE IN first, anything open otherwise
         if(!tg){r.task=null;
           if(r.noSpotSince==null) r.noSpotSince=t;
           if(t-r.noSpotSince>2.5){this.eject(r,'NO SPOT · DROPPED');r.noSpotSince=null;r.pref=r.pref==='hatch'?'cargo':'hatch';return}
@@ -31918,9 +31927,14 @@ class GenMatch{
   total(A){return this.G.total(this,A)}
   hud(A){return this.G.hud?this.G.hud(this,A):{on:false,text:''}}
   planOf(r){return r.abandoned||!r.strat||r.strat==='flex'?null:r.strat}
+  get goalModes(){return this.G.goalModes||null}
   get setGoalMode(){return this.G.goalModes?(r,k)=>{const md=k&&this.G.goalModes.find(x=>x.k===k);
     if(md&&md.need&&!md.need(r.st)) return {msg:md.msg||'Your robot can’t score there'};
-    r.goalMode=md?k:null; if(r.held&&r.task&&r.task.type==='score'&&!r.task.auto&&md&&r.task.target.kind!==k){this.release(r);r.goal=null;r.path=[]} r.think=0; return {ok:true}}:null}
+    r.goalMode=md?k:null; if(r.held&&r.task&&r.task.type==='score'&&!r.task.auto&&md&&!this.goalOk(r,r.task.target,r.held.k)){this.release(r);r.goal=null;r.path=[]} r.think=0; return {ok:true}}:null}
+  // does target t fit the player's SCORE IN choice? A mode can filter (f) or match a kind, and may only apply to one piece type
+  goalOk(r,t,k){const md=r.goalMode&&this.G.goalModes&&this.G.goalModes.find(x=>x.k===r.goalMode);if(!md||md.piece&&md.piece!==k)return true;return md.f?!!md.f(t,r,this):t.kind===md.k}
+  // a robot on this alliance that only scores low (or the player who chose a low SCORE IN): partners who reach higher leave the low targets to it
+  lowSpecOn(A,me){const G=this.G;return this.robots.some(o=>o!==me&&o.A===A&&!o.done&&(o.isPlayer&&o.goalMode?!!(G.goalModes.find(x=>x.k===o.goalMode)||{}).low:!!(G.lowOnly&&G.lowOnly(o.st))))}
   // the player's MODE toggle (e.g. 2024 CYCLE / FEED / CLEANUP); it takes over in TELEOP
   get setPlayMode(){return this.G.playModes?(r,k)=>{const md=k&&this.G.playModes.find(x=>x.k===k);
     if(md&&md.need&&!md.need(r.st)) return {msg:md.msg||'Your robot can’t do that'};
@@ -31982,7 +31996,7 @@ class GenMatch{
   setGoal(r,g){const ch=!r.goal||r.goal.type!==g.type||Math.abs(r.goal.x-g.x)+Math.abs(r.goal.y-g.y)>1||(!r.path.length&&dist(r,g)>.9);r.goal=g;if(ch)this.planPath(r,g)}   // also replan when pushed off the end of a path
   travel(r,p){return dist(r,p)*1.25/r.st.speed+.4}
   /* ----- where pieces come from ----- */
-  stations(r,k){return (this.G.stations||[]).filter(s=>s.k.includes(k)&&(!s.avail||s.avail(this,r.A))).map(s=>({s,spot:M(r.A,s.x,s.y)}))}
+  stations(r,k){return (this.G.stations||[]).filter(s=>s.k.includes(k)&&(!s.avail||s.avail(this,r.A,r))).map(s=>({s,spot:M(r.A,s.x,s.y)}))}
   source(r,k){
     const c=this.can(r,k); if(!c) return null;
     const cands=[], fast=this.rush[r.A]>0?.3:1;
@@ -31996,7 +32010,8 @@ class GenMatch{
   reachable(r,p){if(!this.blocked(r,p.x,p.y))return true;for(let i=0;i<8;i++){const a=i*.785;if(!this.blocked(r,p.x+Math.cos(a)*1.5,p.y+Math.sin(a)*1.5))return true}return false}
   /* ----- where pieces go ----- */
   targets(r,k){return this.G.targets(this,r,k).filter(t=>!t.key||!this.claims.has(t.key)||this.claims.get(t.key)===r)}
-  actTime(r,t){const c=this.can(r,t.k||r.held&&r.held.k)||{};if(t.shoot)return (c.spin||.5)+(t.n||r.held&&r.held.n||1)/(c.rate||1);return (c.place||1)+((t.lv||1)-1)*(r.st.liftMove||0)+1.2+(t.extra||0)}
+  // seconds to score: a target can be quicker than the robot's usual placing (quick), spin-up (spinF) or feed rate (rateF), e.g. a floor-level HYBRID node or a fender dump
+  actTime(r,t){const c=this.can(r,t.k||r.held&&r.held.k)||{};if(t.shoot)return (c.spin||.5)*(t.spinF??1)+(t.n||r.held&&r.held.n||1)/((c.rate||1)*(t.rateF??1));return (c.place||1)*(t.quick??1)+((t.lv||1)-1)*(r.st.liftMove||0)+(t.base??1.2)+(t.extra||0)}
   bestTarget(r,k,filter){
     let list=this.targets(r,k); if(filter) list=list.filter(filter); if(!list.length) return null;
     if(list.some(t=>!this.avoiding(r,t.spot))) list=list.filter(t=>!this.avoiding(r,t.spot));
@@ -32005,6 +32020,7 @@ class GenMatch{
       let s=this.travel(r,t.spot)+this.actTime(r,{...t,k})-(t.val||0)*(this.G.valW||.8);
       if(plan&&t.zone){s+=t.zone===plan||(Array.isArray(t.zone)&&t.zone.includes(plan))?-8:5}
       if(this.G.bias) s+=this.G.bias(this,r,t,plan);
+      if(t.low&&!r.isPlayer&&!(this.G.lowOnly&&this.G.lowOnly(r.st))&&this.lowSpecOn(r.A,r)) s+=this.G.lowLeave??4;   // leave the low targets to the specialist
       s+=rnd(0,.8); if(s<bs){bs=s;best=t}
     }
     return best;
@@ -32044,7 +32060,7 @@ class GenMatch{
       if(r.task&&r.task.type==='get'&&r.task.forced&&r.task.piece===k&&r.held.n<(c?c.cap:1)){const sp=r.task.src.spot;this.setGoal(r,{type:'get',x:sp.x,y:sp.y});return}
       if(c&&c.cap>1&&r.held.n<c.cap&&ph.k!=='auto'){const src=this.source(r,k);if(src&&src.kind==='floor'&&src.cost<(G.topUp||3.2)){this.goGet(r,k,src);return}}
       if(r.task&&r.task.type==='get'&&r.task.piece===k&&r.held.n<(c?c.cap:1)){const sp=r.task.src.spot;this.setGoal(r,{type:'get',x:sp.x,y:sp.y});return}
-      let tg=r.goalMode&&ph.k!=='auto'?this.bestTarget(r,k,t=>t.kind===r.goalMode):null;   // the player's SCORE IN toggle (falls back if that spot is taken)
+      let tg=r.goalMode&&ph.k!=='auto'?this.bestTarget(r,k,t=>this.goalOk(r,t,k)):null;   // the player's SCORE IN toggle (falls back if that spot is taken)
       if(!tg) tg=this.bestTarget(r,k);
       if(!tg){r.task=null; if(r.noSpotSince==null)r.noSpotSince=t;
         if(t-r.noSpotSince>3){this.eject(r,'NO SPOT · DROPPED');r.noSpotSince=null;r.pref=G.pieceTypes.find(x=>x!==k)||k;return}
@@ -32058,7 +32074,9 @@ class GenMatch{
       let k=opts.length>1?(Math.random()<.6?(opts.includes(r.pref)?r.pref:opts[0]):pick(opts)):opts[0];
       if(G.choosePiece) k=G.choosePiece(this,r,opts)||k;
       if(r.wantPiece&&opts.includes(r.wantPiece)) k=r.wantPiece;   // the player's piece toggle
-      const src=k&&this.source(r,k);
+      let src=k&&this.source(r,k);
+      if(!src&&k&&k===r.wantPiece) for(const k2 of opts){if(k2===k)continue;const s2=this.source(r,k2);   // none of that piece left: get another one instead of waiting
+        if(s2){if(r.isPlayer)idleHint(this,r,'NO '+G.pieces[k].name+' LEFT · GETTING '+G.pieces[k2].name);k=k2;src=s2;break}}
       if(!src){const w=crowdWait(this,r,G.waitSpot?M(A,...G.waitSpot):M(A,13.5,38));this.setGoal(r,{type:'wait',...w});return}
       this.goGet(r,k,src); return;
     }
@@ -32105,7 +32123,7 @@ class GenMatch{
     if(task.type==='get'){
       const c=this.can(r,task.piece)||{load:2};
       if(task.src.kind==='floor'){const i=this.floor.indexOf(task.src.f);if(i<0||dist(r,task.src.f)>3.05){this.release(r);r.goal=null;return}this.floor.splice(i,1);r.lock=c.load*od*autoF}
-      else{if(task.src.st.avail&&!task.src.st.avail(this,r.A)){if(!task.forced){this.release(r);r.goal=null}else{task.waitStart=task.waitStart??this.t;if(this.t-task.waitStart>10){this.release(r);r.goal=null;this.fxText(r.x,r.y,'NOTHING TO LOAD','#FF9F43')}}return}   // empty station: wait there only if the player sent us
+      else{if(task.src.st.avail&&!task.src.st.avail(this,r.A,r)){if(!task.forced){this.release(r);r.goal=null}else{task.waitStart=task.waitStart??this.t;if(this.t-task.waitStart>10){this.release(r);r.goal=null;this.fxText(r.x,r.y,'NOTHING TO LOAD','#FF9F43')}}return}   // empty station: wait there only if the player sent us
         r.lock=(task.src.st.time||c.load+1.2)*od*(this.rush[r.A]>0?.3:1)*autoF}
       r.lockKind='load';
     } else if(task.type==='score'){
@@ -32147,7 +32165,7 @@ class GenMatch{
         for(let i=0;i<n-made;i++){const a=rnd(0,6.283),v=rnd(4,9);this.floor.push({x:clamp(at.x+Math.cos(a)*2.4,.6,FW-.6),y:clamp(at.y+Math.sin(a)*2.4,.6,FL-.6),k:piece,vx:Math.cos(a)*v,vy:Math.sin(a)*v})}
         if(n-made>0&&!res.txt) res.txt=made?`${made}/${n}`:'MISSED';
       } else {
-        const ok=Math.random()<(c.placeAcc??.96)-((tg.lv||1)-1)*.02-(r.slow>0?.1:0);
+        const ok=Math.random()<Math.max(c.placeAcc??.96,tg.placeAcc||0)-((tg.lv||1)-1)*.02-(r.slow>0?.1:0);
         if(!ok){this.eject(r,'DROPPED');return}
         if(tg.fail){res=G.fail?G.fail(this,r,tg)||{}:{};this.eject(r,res.txt||'FELL OUT',tg.at||tg.spot);return}
         r.held.n--; if(r.held.n<=0) r.held=null;
@@ -32469,7 +32487,7 @@ const PP=(slot,id)=>parts[slot].find(p=>p.id===id);
 /* ---------------- helpers ---------------- */
 const kpaOf=s=>Math.floor(s.kpaRaw+1e-6);
 const bc=(A,x,y)=>M(A,x,y);                           // B coords <-> alliance coords (the mirror is its own inverse)
-function hopperFree(m,A,st){return !m.hop[A+st.hopper]&&!m.robots.some(o=>o.A===A&&o.task&&o.task.src&&o.task.src.st===st)}
+function hopperFree(m,A,st,r){return !m.hop[A+st.hopper]&&!m.robots.some(o=>o!==r&&o.A===A&&o.task&&o.task.src&&o.task.src.st===st)}   // free unless a partner is already on its way (the asking robot itself doesn't count)
 function dumpHopper(m,A,h,took){
   m.hop[A+h.id]=m.t; const p=M(A,h.x,h.y), dir=A==='B'?(h.x<13?1:-1):(h.x<13?-1:1);
   for(let i=0;i<HOP_N-took;i++){const a=rnd(-1.1,1.1)+(dir>0?0:Math.PI), v=rnd(.5,2.5);
@@ -32500,7 +32518,7 @@ const G={
         if(r&&Math.random()>r.st.can.gear.loadAcc)m.eject(r,'GEAR FUMBLED')};return st})(),
     {x:LOAD.fuel[0],y:LOAD.fuel[1],k:['fuel'],n:25,time:3.4},
     ...HOPPERS.map(h=>{const st={x:h.x,y:h.y,k:['fuel'],n:HOP_N,time:2.2,hopper:h.id};
-      st.avail=(m,A)=>hopperFree(m,A,st); st.take=(m,A,n)=>dumpHopper(m,A,h,n); return st}),
+      st.avail=(m,A,r)=>hopperFree(m,A,st,r); st.take=(m,A,n)=>dumpHopper(m,A,h,n); return st}),
   ],
   waitSpot:[13.5,31],
   strats:{gears:'Gears',fuel:'Fuel',climb:'Rope First',defense:'Defense',flex:'Flex'},
@@ -32821,7 +32839,7 @@ const parts={
     {id:'ground',name:'Wide Ground Intake',cost:900,wt:8,load:.8,desc:'Wide-mouth rollers past the bumper: touch it, own it.',main:'load'},
   ],
   lift:[
-    {id:'arm',name:'Switch Arm',cost:0,wt:6,reach:1,move:0,desc:'A short arm that clears the 18¾ in SWITCH fence. Can’t reach the SCALE.',main:null},
+    {id:'arm',name:'Switch Arm',cost:0,wt:6,reach:1,move:0,sw:.75,desc:'A short, quick arm that clears the 18¾ in SWITCH fence: places on the SWITCH and in the EXCHANGE faster than a tall lift. Can’t reach the SCALE.',main:'sw'},
     {id:'elev',name:'Scale Elevator',cost:600,wt:14,reach:3,move:1.1,desc:'Two-stage elevator. Reaches the SCALE even when it tips away from you.',main:'move'},
     {id:'cascade',name:'Cascade Lift',cost:1300,wt:15,reach:3,move:.4,desc:'Fast three-stage cascade: “scale in two seconds”.',main:'move'},
   ],
@@ -32865,7 +32883,7 @@ function award(m,A,key,n,auto){
   for(let i=0;i<n;i++){let best=null,bv=-1e9;for(const id in by)if(owe[id]>bv){bv=owe[id];best=id}
     owe[best]-=1; const r=m.robots[+best]; r.pts+=1; if(auto) r.autoPts+=1; r.n.own=(r.n.own||0)+1}
 }
-const busy=(m,A,i)=>m.robots.some(r=>r.A===A&&r.task&&r.task.src&&r.task.src.st===G.stations[i]);   // one robot per PORTAL
+const busy=(m,A,i,me)=>m.robots.some(r=>r!==me&&r.A===A&&r.task&&r.task.src&&r.task.src.st===G.stations[i]);   // one robot per PORTAL (the robot asking doesn't block itself)
 function vaultN(v){return v.force+v.boost+v.lev}
 /* the human player plays a POWER UP (one at a time on the field; the other alliance's waits in the queue) */
 function playPU(m,A,k){
@@ -32897,12 +32915,15 @@ const G={
   rectsN:[SC.ful],
   slowRects:[{q:PLAT,f:.7}],
   stations:[
-    {x:PORTALS[0][0],y:PORTALS[0][1],k:['cube'],n:1,time:1.6,avail:(m,A)=>m.portal[A][0]>0&&!busy(m,A,0),take:(m,A)=>{m.portal[A][0]--}},
-    {x:PORTALS[1][0],y:PORTALS[1][1],k:['cube'],n:1,time:1.6,avail:(m,A)=>m.portal[A][1]>0&&!busy(m,A,1),take:(m,A)=>{m.portal[A][1]--}},
+    {x:PORTALS[0][0],y:PORTALS[0][1],k:['cube'],n:1,time:1.6,avail:(m,A,r)=>m.portal[A][0]>0&&!busy(m,A,0,r),take:(m,A)=>{m.portal[A][0]--}},
+    {x:PORTALS[1][0],y:PORTALS[1][1],k:['cube'],n:1,time:1.6,avail:(m,A,r)=>m.portal[A][1]>0&&!busy(m,A,1,r),take:(m,A)=>{m.portal[A][1]--}},
     {x:EXC.x,y:EXC.y,k:['cube'],n:1,time:1.4,avail:(m,A)=>m.ret[A]>0&&vaultN(m.vault[A])>=9,take:(m,A)=>{m.ret[A]--}},
   ],
   waitSpot:[13.5,34.5],
   strats:{switch:'Switch',scale:'Scale',vault:'Vault',defense:'Defense',flex:'Flex'},
+  // SCORE IN: the player picks SWITCH / SCALE / VAULT; partners who reach the SCALE leave the SWITCH and VAULT to a switch robot
+  goalModes:[{k:'switch',name:'SWITCH',f:t=>t.kind==='switch',low:true},{k:'scale',name:'SCALE',f:t=>t.kind==='scale',need:st=>st.reach>=3||st.toss,msg:'Your robot can’t reach the SCALE'},{k:'vault',name:'VAULT',f:t=>t.kind==='vault',low:true}],
+  lowOnly:st=>st.reach<3&&!st.toss, lowLeave:3,
   aiStrats:['switch','scale','scale','vault'],
   preload:()=>({k:'cube',n:1}),
   blank:()=>({leave:0,autoOwn:0,sw:0,sc:0,vault:0,vaultN:0,end:0,hp:0,foul:0,climbs:0,swN:0,scN:0,denyN:0}),
@@ -32930,7 +32951,7 @@ const G={
     const s=m.sw[A], px=plateX(gd.sw), sv=ownVal(m,s.mine-s.opp,auto,false), at=M(A,px,40);
     const ends=px<13.5?SW.x0-ROB_R-.25:SW.x1+ROB_R+.25;
     for(const [side,x,y] of [['end',ends,40],['front',px,SW.y1+ROB_R+.1],['back',px,SW.y0-ROB_R-.1]])
-      out.push({kind:'switch',side,key:'sw'+A+side,spot:M(A,x,y),at,lv:1,zone:'switch',val:sv,tapR:3.6});
+      out.push({kind:'switch',side,key:'sw'+A+side,spot:M(A,x,y),at,lv:1,zone:'switch',val:sv,tapR:3.6,quick:st.swF||1,low:true});
     // the SCALE: needs a scale lift (or a launcher lob)
     if(st.reach>=3||st.toss){
       const mine=m.scl[A], th=m.scl[O], sx=scaleX(gd.sc), lv=mine>th?2:3, v=ownVal(m,mine-th,auto,true), sat=M(A,sx,27);
@@ -32940,10 +32961,10 @@ const G={
     }
     // deny: cubes on our color's plate of THEIR switch
     if(!auto){const os=m.sw[O], dm=os.opp-os.mine, dv=(dm===-1?11:dm===0?5:dm===-2?8:dm===-3?5:2)*clamp((m.end-m.t)/30,.12,1);
-      out.push({kind:'deny',key:'dn'+A,spot:M(A,px,FL-SW.y0+ROB_R+.1),at:M(A,px,FL-40),lv:1,zone:'switch',val:dv,tapR:3.6})}
+      out.push({kind:'deny',key:'dn'+A,spot:M(A,px,FL-SW.y0+ROB_R+.1),at:M(A,px,FL-40),lv:1,zone:'switch',val:dv,tapR:3.6,quick:st.swF||1})}
     // EXCHANGE → VAULT
     const v=m.vault[A];
-    if(vaultN(v)<9) out.push({kind:'vault',key:'ex'+A,spot:M(A,EXC.x,EXC.y),at:M(A,EXC.x,53.7),lv:1,zone:'vault',val:2.5+(v.lev<3?1.5:.5),extra:-.6,tapR:3.2});
+    if(vaultN(v)<9) out.push({kind:'vault',key:'ex'+A,spot:M(A,EXC.x,EXC.y),at:M(A,EXC.x,53.7),lv:1,zone:'vault',val:2.5+(v.lev<3?1.5:.5),extra:-.6,tapR:3.2,quick:st.swF||1,low:true});
     return out;
   },
   timeMul(m,r,tg){return 1+.8*(1-(r.skill??1))},
@@ -33195,7 +33216,7 @@ defineSeason(Y,{
     const d=PP('drive',b.drive.id), i=PP('intake',b.intake.id), l=PP('lift',b.lift.id), p=PP('placer',b.placer.id), k=PP('climber',b.climber.id);
     return {speed:d.speed*genL(b.drive.lv), push:d.push*(1+.05*(b.drive.lv-1)), turn:d.turn, strafe:!!d.strafe, low:true,
       can:{cube:{cap:1,floor:true,load:i.load/genL(b.intake.lv),place:p.place/genL(b.placer.lv),placeAcc:Math.min(.99,p.acc+.01*(b.placer.lv-1))}},
-      reach:l.reach, liftMove:l.move/genL(b.lift.lv), toss:!!p.toss,
+      reach:l.reach, liftMove:l.move/genL(b.lift.lv), toss:!!p.toss, swF:l.sw?l.sw/genL(b.lift.lv):1,
       climb:k.id, climbTime:k.time?k.time/genL(b.climber.lv):0, climbRel:k.time?Math.min(.97,(k.id==='ramps'?.88:.82)+.03*(b.climber.lv-1)):0,
       weight:30+d.wt+i.wt+l.wt+p.wt+k.wt};
   },
@@ -33212,7 +33233,8 @@ defineSeason(Y,{
   spec(slot,p,o){
     if(slot==='drive')o.push(p.speed+' ft/s','Push '+p.push,p.strafe?'Strafes':'Tank turns');
     if(slot==='intake')o.push(p.load+'s per cube','Floor pickup');
-    if(slot==='lift')o.push(p.reach>=3?'SWITCH + SCALE':'SWITCH only',p.reach>=3?'+'+p.move+'s per level':'No lift travel');
+    if(slot==='lift')o.push(p.reach>=3?'SWITCH + SCALE':'SWITCH only',p.reach>=3?'+'+p.move+'s per level':'No lift travel',p.sw?'Fast SWITCH + EXCHANGE':'');
+    for(let i=o.length-1;i>=0;i--) if(!o[i]) o.splice(i,1);
     if(slot==='placer')o.push(p.place+'s place',Math.round(p.acc*100)+'% clean',...(p.toss?['Lobs to SCALE']:[]));
     if(slot==='climber')o.push({none:'PARK 5',hook:'CLIMB 30',ramps:'Lifts 2 partners',buddy:'CLIMB + 1 partner'}[p.id],p.time?p.time+'s':'Saves weight');
   },
@@ -33318,7 +33340,7 @@ const parts={
     {id:'otbroll',name:'Over-Bumper Intake',cost:950,wt:10,floor:true,load:3.4,desc:'Drops out past the bumper and swallows POWER CELLS on the run. Trench-run ready.',main:'load'},
   ],
   shooter:[
-    {id:'lowdump',name:'Low Port Dumper',cost:0,wt:5,dump:true,range:2.5,acc:.9,spin:2,rate:2,inner:0,desc:'Drives up to the wall and dumps into the BOTTOM PORT: 1 point each (2 in AUTO).',main:'spin'},
+    {id:'lowdump',name:'Low Port Dumper',cost:0,wt:5,dump:true,range:2.5,acc:.9,spin:1.4,rate:3.5,inner:0,desc:'Drives up to the wall and dumps all five POWER CELLS into the BOTTOM PORT in a couple of seconds: 1 point each (2 in AUTO).',main:'spin'},
     {id:'hood',name:'Fixed Hood Shooter',cost:450,wt:12,range:12,acc:.44,spin:4.5,rate:1.1,inner:.12,desc:'A flywheel with a fixed hood. Shoots the OUTER PORT from the INITIATION LINE.',main:'acc'},
     {id:'tallhood',name:'Adjustable Hood',cost:900,wt:16,range:22,acc:.58,spin:3.2,rate:1.5,inner:.28,tall:true,desc:'Long-range hood that finds the INNER PORT. Too tall for the TRENCH RUN.',main:'acc'},
     {id:'turret',name:'Trench Turret',cost:1500,wt:17,range:26,acc:.66,spin:2.8,rate:1.8,inner:.32,desc:'The elite build: a turreted INNER PORT shooter that still fits under the TRENCH.',main:'acc'},
@@ -33826,6 +33848,7 @@ const taxiRun=(m,r)=>{
 };
 
 /* ---------------- game rules for the generic engine ---------------- */
+const LOW_SPIN=.5, LOW_RATE=1.5;   // LOWER HUB dumps: half the spin-up, cargo rolls out 1.5x faster
 const G={
   autoName:'AUTO', leaveY:null, leaveName:'TAXI',
   starts:{L:[9.1,31.6],C:[13.5,34.6],R:[17.9,31.6]},
@@ -33836,6 +33859,9 @@ const G={
   stations:[TERM_ST],
   waitSpot:[13.5,38.5],
   strats:{upper:'Upper Hub',fender:'Fender',terminal:'Terminal',defense:'Defense',flex:'Flex'},
+  // SCORE IN: LOWER (a quick dump at the fender), UPPER, or the protected LAUNCH PADS; partners with a shooter leave the LOWER HUB to a dump robot
+  goalModes:[{k:'lower',name:'LOWER',f:t=>t.kind==='lower',low:true},{k:'upper',name:'UPPER',f:t=>t.kind==='upper'||t.kind==='pad',need:st=>st.upper,msg:'Your robot can’t shoot into the UPPER HUB'},{k:'pad',name:'PAD',f:t=>t.kind==='pad',need:st=>st.range>=17.2,msg:'LAUNCH PAD shots need a long-range shooter'}],
+  lowOnly:st=>!st.upper, lowLeave:3,
   aiStrats:['upper','upper','upper','fender','terminal','defense'],
   preload:(st,tm)=>({k:own(tm&&tm.A||'B'),n:1}),
   blank:()=>({leave:0,taxi:0,upper:0,lower:0,hangar:0,foul:0,upN:0,lowN:0,cargo:0,autoCargo:0,climbs:0}),
@@ -33852,7 +33878,7 @@ const G={
     const fend=(ang)=>{const cx=Math.cos(ang),cy=Math.sin(ang),R0=fenderR(cx,cy)+.08;return {x:HUB.x+cx*R0,y:HUB.y+cy*R0}};
     const fSpot=(()=>{const a0=Math.atan2(uy,ux);for(let i=0;i<12;i++){const p=fend(a0+(i%2?1:-1)*Math.ceil(i/2)*.3);if(!m.blocked(r,p.x,p.y))return p}return fend(a0)})();
     // LOWER HUB: from the fender, anyone can
-    out.push({kind:'lower',zone:'fender',shoot:true,spot:fSpot,at,acc:Math.min(.98,(r.st.upper?.9:c.acc)+boost),val:auto?2:1,tol:1.2});
+    out.push({kind:'lower',zone:'fender',shoot:true,spot:fSpot,at,acc:Math.min(.98,(r.st.upper?.9:c.acc)+boost),val:auto?2:1,tol:1.2,spinF:LOW_SPIN,rateF:LOW_RATE,low:true});   // a soft dump: no spin-up to speak of
     if(r.st.upper){
       const rg=c.range;
       out.push({kind:'upper',zone:'fender',shoot:true,spot:fSpot,at,acc:Math.min(.98,c.acc+boost),val:auto?4:2,tol:1.2});
@@ -33871,6 +33897,7 @@ const G={
   bias(m,r,t,plan){
     let b=0; for(const o of m.robots) if(o!==r&&!o.done&&Math.abs(o.x-t.spot.x)<3&&Math.abs(o.y-t.spot.y)<3) b+=o.A===r.A?1.2:2;
     if(plan==='upper'&&t.kind==='lower'&&r.st.upper) b+=4;
+    if(t.kind==='lower'&&r.st.upper){const c=r.st.can[own(r.A)], n=r.held?r.held.n:2; b+=c.spin*(1-LOW_SPIN)+n/c.rate*(1-1/LOW_RATE)}   // picking on its own (AUTO), a shooter weighs LOWER as before; the quick dump is for robots told to go LOWER
     return b;
   },
   floorBias(m,r,f){const plan=m.planOf(r);return plan==='terminal'?4:0},
@@ -34228,6 +34255,7 @@ const AUTO_PTS=[3,4,6], TELE_PTS=[2,3,5], ROWN=['HYBRID','MID','HIGH'];
 const isConeCol=c=>c!==1&&c!==4&&c!==7;
 const accepts=(c,row,k)=>row===0||(k==='cone'?isConeCol(c):!isConeCol(c));
 const isCoop=c=>c>=3&&c<=5;
+const HYB_Q=.45;                                   // placing on the floor-level HYBRID row takes a fraction of a lift-and-place
 /* LINKS: non-overlapping runs of 3 filled nodes in a row (greedy from the left is optimal) */
 const linksIn=g=>{let n=0;for(let row=0;row<3;row++)for(let c=0;c<7;){if(g[row*9+c]&&g[row*9+c+1]&&g[row*9+c+2]){n++;c+=3}else c++}return n};
 const coopN=g=>{let n=0;for(let row=0;row<3;row++)for(let c=3;c<=5;c++)if(g[row*9+c])n++;return n};
@@ -34240,7 +34268,7 @@ const parts={
     {id:'floor',name:'Floor Intake',cost:1000,wt:13,cone:true,cubeFloor:true,coneFloor:true,load:1.6,desc:'Rollers swallow CUBES and even tipped CONES straight off the carpet.',main:'load'},
   ],
   arm:[
-    {id:'low',name:'Hybrid Scorer',cost:0,wt:2,reach:1,move:0,h:20,desc:'No lift. Pushes pieces into the HYBRID NODES on the floor.',main:null},
+    {id:'low',name:'Hybrid Scorer',cost:0,wt:2,reach:1,move:0,hyb:.7,h:20,desc:'No lift: a low roller that slides pieces into the HYBRID NODES faster than any arm. Upgrades make it quicker still.',main:'hyb'},
     {id:'elev',name:'Mid Elevator',cost:350,wt:12,reach:2,move:1.3,h:36,desc:'A single-stage elevator: up to the MID row.',main:'move'},
     {id:'tilt',name:'Tilted Elevator',cost:850,wt:17,reach:3,move:.9,h:44,desc:'The classic 2023 build: a tilted two-stage elevator that reaches the HIGH row.',main:'move'},
     {id:'dja',name:'Double-Jointed Arm',cost:1500,wt:21,reach:3,move:.5,h:50,desc:'Swings from the floor to the HIGH row in a blink. Hard to build, scary fast.',main:'move'},
@@ -34269,9 +34297,36 @@ const freeCell=(m,x,y)=>{
   return null;
 };
 
+/* nothing left to score (e.g. a HYBRID-only robot with a full HYBRID row): the player's robot FEEDS partners instead,
+   fetching pieces and setting them down in front of the GRID where partners with a floor intake grab them (the other alliance can't) */
+const FEED_SPOTS=[[11.8,45.3],[23.6,45.3],[13.2,46.4],[22.2,46.4]];
+const feeders=(m,r)=>m.robots.filter(o=>o!==r&&o.A===r.A&&!o.done&&o.st.can.cube.floor&&o.st.reach>1);
+function feedTarget(m,r){
+  const sp=FEED_SPOTS.map(q=>M(r.A,...q)).sort((a,b)=>dist(r,a)-dist(r,b))[0];
+  return {kind:'feed',spot:sp,at:sp,lv:1,quick:.25,base:.5,placeAcc:.99,val:0};
+}
+function feedThink(m,r,chosen){
+  const users=feeders(m,r); r.feeding=false;
+  if(!users.length){idleHint(m,r,chosen?'NO PARTNER CAN USE A FEED · SCORING':'NO OPEN NODE · TAP DEFEND?');return false}
+  r.feeding=true; if(!chosen) idleHint(m,r,'NO OPEN NODE · FEEDING PARTNERS');
+  if(r.held){if(!(r.task&&r.task.type==='score'&&r.task.target.kind==='feed')){m.release(r);r.task={type:'score',target:feedTarget(m,r)}}
+    const sp=r.task.target.spot; m.setGoal(r,{type:'score',x:sp.x,y:sp.y}); return true}
+  if(r.task&&r.task.type==='get') return false;                       // already on the way to a piece
+  // feed the piece with the most open MID / HIGH NODES that a partner can pick up off the floor
+  const g=m.nodes[r.A], open=k=>{let n=0;for(let row=1;row<3;row++)for(let c=0;c<9;c++)if(!g[row*9+c]&&accepts(c,row,k))n++;return n};
+  const kinds=['cone','cube'].filter(k=>m.can(r,k)&&users.some(o=>o.st.can[k].floor)).sort((a,b)=>open(b)-open(a));
+  let best=null; for(const k of kinds){const src=m.source(r,k);if(src){best={k,src};break}}
+  if(!best) return false;
+  m.goGet(r,best.k,best.src); return true;
+}
+
 /* ---------------- game rules for the generic engine ---------------- */
 const G={
   autoName:'AUTO', leaveY:COMM[1], leaveName:'MOBILITY', valW:1.4,   // teams go for the HIGH row when they can
+  // SCORE IN: the player picks the row (falls back to any open NODE when that row is full); partners who reach higher leave the HYBRID row to a HYBRID robot
+  goalModes:[{k:'hybrid',name:'HYBRID',f:t=>t.row===0,low:true},{k:'mid',name:'MID',f:t=>t.row===1,need:st=>st.reach>=2,msg:'Your robot can’t reach the MID row'},{k:'high',name:'HIGH',f:t=>t.row===2,need:st=>st.reach>=3,msg:'Your robot can’t reach the HIGH row'},
+    {k:'feed',name:'FEED',feed:true}],   // FEED: shuttle pieces to the front of the GRID for partners instead of scoring
+  lowOnly:st=>st.reach<=1, lowLeave:4,
   starts:{L:[12.2,47.6],C:[17.7,47.6],R:[23.4,47.6]},
   pieceTypes:['cone','cube'],
   pieces:{cone:{name:'CONE',col:'#F5C518',r:.5,shape:'cone',roll:false},cube:{name:'CUBE',col:'#9B6BFF',r:.42,shape:'cube',roll:false}},
@@ -34303,7 +34358,8 @@ const G={
         if(!accepts(c,row,k)) continue; const i=row*9+c; if(g[i]) continue;
         const pts=(auto?AUTO_PTS:TELE_PTS)[row], g2=g.slice(); g2[i]=1;
         const link=(linksIn(g2)-linksIn(g))*5, nb=(c>0&&g[i-1]?1:0)+(c<8&&g[i+1]?1:0);
-        out.push({kind:'node',key,col:c,row,lv:row+1,spot,at:M(A,colX(c),NODE_Y[row]),val:pts+link*.7+nb*.3,zone,extra:al});
+        out.push({kind:'node',key,col:c,row,lv:row+1,spot,at:M(A,colX(c),NODE_Y[row]),val:pts+link*.7+nb*.3,zone,
+          ...(row===0?{quick:HYB_Q*(r.st.hybF||1),placeAcc:.97,low:true}:{extra:al})});   // the HYBRID row is on the floor: no pole to line up on
       }
     }
     return out;
@@ -34313,9 +34369,15 @@ const G={
     for(const c of cands) if(c.kind==='station'&&m.robots.some(o=>o!==r&&o.A===r.A&&o.task&&o.task.type==='get'&&o.task.src&&o.task.src.st===c.st)) c.cost+=9;
   },
   timeMul(m,r,tg){return m.isAuto()?1:1.2},   // TELEOP: partners and traffic in front of the GRID
-  canScore(m,r,tg){return tg.kind==='super'||!m.nodes[r.A][tg.row*9+tg.col]},
-  valid(m,r,tg){return tg.kind==='super'||!m.nodes[r.A][tg.row*9+tg.col]},
+  canScore(m,r,tg){return tg.kind==='super'||tg.kind==='feed'||!m.nodes[r.A][tg.row*9+tg.col]},
+  valid(m,r,tg){return tg.kind==='super'||tg.kind==='feed'||!m.nodes[r.A][tg.row*9+tg.col]},
+  floorOk(m,r,f){return !(f.fedFor&&(f.fedFor!==r.A||r.feeding))},     // fed pieces are for partners only
+  // picking on its own (AUTO), a robot that reaches higher weighs a HYBRID node as before; the quick floor placing is for HYBRID robots and the SCORE IN choice
+  bias(m,r,t){if(t.row!==0||t.kind!=='node'||r.st.reach<2)return 0;const k=r.held?r.held.k:'cube', c=r.st.can[k];return c.place*(1-t.quick)+(r.st.align?0:k==='cone'?1:.4)},
+  floorBias(m,r,f){return f.fedFor===r.A?-3:0},
   choosePiece(m,r,opts){
+    const fed=m.floor.filter(f=>f.fedFor===r.A&&!f.claim&&opts.includes(f.k)&&m.can(r,f.k).floor&&dist(r,f)<18).sort((a,b)=>dist(r,a)-dist(r,b))[0];
+    if(fed&&!r.feeding) return fed.k;                                   // a partner just set one down for us
     const plan=m.planOf(r);
     if(plan==='cones'&&opts.includes('cone')) return 'cone';
     if(plan==='cubes'&&opts.includes('cube')) return 'cube';
@@ -34325,13 +34387,17 @@ const G={
   /* nothing left this robot can score (e.g. a hybrid-only robot with a full HYBRID row): AI partners go play defense,
      the player's robot waits for the player to choose (DEFEND boost) */
   think(m,r){
-    if(m.isAuto()||r.held||r.def>0||r.isPlayer&&r.manual) return false;
-    if(!m.G.pieceTypes.some(k=>m.can(r,k)&&m.targets(r,k).length)){if(r.isPlayer)idleHint(m,r,'NO OPEN NODE · TAP DEFEND?');else r.def=8}
+    if(m.isAuto()||r.def>0||r.isPlayer&&r.manual){r.feeding=false;return false}
+    if(r.isPlayer&&r.goalMode==='feed'&&feedThink(m,r,true)) return true;
+    if(m.G.pieceTypes.some(k=>m.can(r,k)&&m.targets(r,k).length)){r.feeding=false;return false}
+    if(r.isPlayer) return feedThink(m,r);
+    if(!r.held) r.def=8;
     return false;
   },
   score(m,r,tg,made,{piece}){
     const A=r.A, s=m.sc[A], g=m.nodes[A], auto=m.isAuto();
     if(tg.kind==='super'){s.sup+=3;s.pieces++;s.tpieces++;r.n.sup=(r.n.sup||0)+1;return {pts:3,txt:'+3 SUPERCHARGED',col:'#FFD84A'}}
+    if(tg.kind==='feed'){m.floor.push({x:tg.at.x+rnd(-.5,.5),y:tg.at.y+rnd(-.3,.3),k:piece,fedFor:A});r.n.fed=(r.n.fed||0)+1;return {pts:0,count:0,txt:'FED',col:'#8DB9FF'}}
     const i=tg.row*9+tg.col, before=linksIn(g); g[i]={k:piece,auto};
     const nl=linksIn(g)-before, pts=(auto?AUTO_PTS:TELE_PTS)[tg.row];
     if(auto) s.agrid+=pts; else s.tgrid+=pts;
@@ -34434,7 +34500,7 @@ const G={
   rpInfo(m,A){const me=m.total(A),op=m.total(other(A)),s=m.sc[A],need=m.coopDone?4:5;
     const win=me>op?2:me===op?1:0, sus=s.links>=need, act=s.cs>=26;
     return {n:win+(sus?1:0)+(act?1:0),chips:[[me>op?'WIN +2':me===op?'TIE +1':'WIN',win>0],[`SUSTAINABILITY ${s.links}/${need}`,sus],[`ACTIVATION ${s.cs}/26`,act]]}},
-  meText(m,me){return `${me.n.cone||0} cones · ${me.n.cube||0} cubes${me.n.high?' ('+me.n.high+' high)':''} · ${me.n.links||0} links · ${[me.autoLabel?(me.autoLabel==='A·ENG'?'AUTO engaged':'AUTO docked'):'',me.endLabel||''].filter(Boolean).join(' · ')||'no CHARGE STATION points'}${me.leavePts?' · MOBILITY':''}`},
+  meText(m,me){return `${me.n.cone||0} cones · ${me.n.cube||0} cubes${me.n.high?' ('+me.n.high+' high)':''} · ${me.n.links||0} links · ${[me.autoLabel?(me.autoLabel==='A·ENG'?'AUTO engaged':'AUTO docked'):'',me.endLabel||''].filter(Boolean).join(' · ')||'no CHARGE STATION points'}${me.leavePts?' · MOBILITY':''}${me.n.fed?' · fed partners '+me.n.fed:''}`},
   labels:[['CHARGE STATION',17.7,41.2],['COMMUNITY',11.6,38.7],['LOADING ZONE',22.8,9.5]],
   drawField(ctx,m,S,AC,me,R){
     const now=performance.now();
@@ -34489,7 +34555,7 @@ defineSeason(Y,{
     const load=g.load/genL(b.grabber.lv), place=w.place/genL(b.wrist.lv), cAcc=Math.min(.98,w.coneAcc+.012*(b.wrist.lv-1));
     const dBal=d.id==='mecanum'?-.12:d.id==='swerve'?.04:0;
     return {speed:d.speed*genL(b.drive.lv), push:d.push*(1+.05*(b.drive.lv-1)), turn:d.turn, strafe:!!d.strafe, low:true,
-      reach:a.reach, align:w.id==='align', liftMove:a.move/genL(b.arm.lv), armH:a.h,
+      reach:a.reach, align:w.id==='align', liftMove:a.move/genL(b.arm.lv), armH:a.h, hybF:a.hyb?a.hyb/genL(b.arm.lv):1,
       can:{cube:{cap:1,floor:g.cubeFloor,load,place:place*.85,placeAcc:Math.min(.99,w.cubeAcc+.01*(b.wrist.lv-1))},
            cone:{cap:g.cone?1:0,floor:g.coneFloor,load:load*1.1,place:place*1.15,placeAcc:cAcc}},
       bal:clamp(k.bal+dBal+.015*(b.balance.lv-1),.2,.98), gyro:k.id!=='none', lock:!!k.lock, climb:1, climbTime:k.time/genL(b.balance.lv), climbRel:Math.min(.99,k.rel+.01*(b.balance.lv-1)),
@@ -34500,7 +34566,8 @@ defineSeason(Y,{
     ['Speed',st.speed,17,st.speed.toFixed(1)+' ft/s'],
     ['Grab',1/c.cube.load,2,(c.cone.cap?'Cone+Cube':'Cube only')+(c.cone.floor?' · floor':c.cube.floor?' · cube floor':' · station')],
     ['Reach',st.reach,3,ROWN[st.reach-1]+' row'],
-    ['Placing',1/(c.cube.place+st.liftMove),1.4,c.cube.place.toFixed(1)+'s'+(c.cone.cap?' · cone '+Math.round(c.cone.placeAcc*100)+'%':'')],
+    st.reach>1?['Placing',1/(c.cube.place+st.liftMove),1.4,c.cube.place.toFixed(1)+'s'+(c.cone.cap?' · cone '+Math.round(c.cone.placeAcc*100)+'%':'')]
+      :['Placing',1/(c.cube.place*HYB_Q*st.hybF+.4),1.4,(c.cube.place*HYB_Q*st.hybF).toFixed(1)+'s on HYBRID'],
     ['Balance',st.bal,1,Math.round(st.bal*100)+'% engage · '+st.climbTime.toFixed(1)+'s'],
     ['Pushing',st.push,11,st.push.toFixed(1)]]},
   cardLine(b,st){return `${PP('arm',b.arm.id).name} · ${ROWN[st.reach-1]}${st.can.cone.cap?' · cones':' · cubes only'}${b.balance.id!=='none'?' · auto-balance':''}`},
@@ -34508,7 +34575,7 @@ defineSeason(Y,{
   spec(slot,p,o){
     if(slot==='drive')o.push(p.speed+' ft/s','Push '+p.push,p.strafe?'Strafes':'Tank turns',p.id==='mecanum'?'Slides on ramps':p.id==='swerve'?'X-lock balance':'');
     if(slot==='grabber')o.push(p.cone?'CONES + CUBES':'CUBES only',p.coneFloor?'Floor: both':p.cubeFloor?'Floor: cubes':'Station only',p.load+'s grab');
-    if(slot==='arm')o.push(ROWN[p.reach-1]+' row',p.move?p.move+'s per row':'Floor only');
+    if(slot==='arm')o.push(ROWN[p.reach-1]+' row',p.move?p.move+'s per row':'Floor only',p.hyb?'Fast HYBRID':'');
     if(slot==='wrist')o.push(p.place+'s place','Cone '+Math.round(p.coneAcc*100)+'%');
     if(slot==='balance')o.push(Math.round(p.bal*100)+'% engage',p.time+'s dock',p.lock?'Holds for partners':'');
     for(let i=o.length-1;i>=0;i--) if(!o[i]) o.splice(i,1);
@@ -34560,7 +34627,7 @@ defineSeason(Y,{
       else if(d.kind==='leave'){go([pos[0],G.leaveY-3.2]);note='+3 MOBILITY'}
       else if(d.kind==='score'){
         if(held){const c=st.can[held.k], row=st.reach-1, col=[...Array(9).keys()].filter(q=>accepts(q,row,held.k)).sort((p,q)=>Math.abs(colX(p)-pos[0])-Math.abs(colX(q)-pos[0]))[0];
-          go([colX(col),SPOT_Y]); t+=(c.place+row*st.liftMove+1.2+(st.align?0:held.k==='cone'?1:.4))*GEN_AUTO_F;
+          go([colX(col),SPOT_Y]); t+=(row===0?c.place*HYB_Q*(st.hybF||1)+1.2:c.place+row*st.liftMove+1.2+(st.align?0:held.k==='cone'?1:.4))*GEN_AUTO_F;
           const p=AUTO_PTS[row]; pts+=p; note='+'+p+' '+ROWN[row]+' '+G.pieces[held.k].name; held=null}
         else note='nothing to score'}
       else if(d.kind==='get'){const c=st.can[d.piece];
@@ -35014,7 +35081,7 @@ const parts={
     {id:'otb',name:'Over-Bumper Intake',cost:950,wt:11,floor:true,load:2,desc:'Wide deploying intake: grabs CORAL off the floor in any orientation, fast.',main:'load'},
   ],
   elevator:[
-    {id:'l2',name:'L1–L2 Arm',cost:0,wt:6,reach:2,place:2.6,lift:.5,acc:.86,desc:'A short pivot arm. Reaches the TROUGH and L2 BRANCHES.',main:'place'},
+    {id:'l2',name:'L1–L2 Arm',cost:0,wt:6,reach:2,place:2.1,lift:.5,acc:.86,desc:'A short, quick pivot arm. Reaches the TROUGH and L2 BRANCHES and places faster than a tall elevator.',main:'place'},
     {id:'l3',name:'Two-Stage Elevator',cost:600,wt:13,reach:3,place:3,lift:.55,acc:.86,desc:'Reaches L3. Worth 4 a CORAL (6 in AUTO).',main:'place'},
     {id:'l4',name:'Three-Stage Elevator',cost:1300,wt:19,reach:4,place:2.5,lift:.5,acc:.86,desc:'All the way to L4: 5 a CORAL, 7 in AUTO. The 2025 must-have.',main:'place'},
   ],
@@ -35081,6 +35148,7 @@ const unjam=(m,r,dt)=>{
     if(!m.blocked(r,wx,wy)){r.path=[{x:wx,y:wy}];return}}
 };
 /* ---------------- game rules for the generic engine ---------------- */
+const TROUGH_Q=.55;   // L1 is a drop into the TROUGH: no lining up on a branch
 const G={
   ownUnjam:true,    // this season's tick() runs its own unjam (station slots, ALGAE faces)
   autoName:'AUTO', leaveY:null, leaveName:'LEAVE',    // LEAVE is toward our own wall this year, so G.tick handles it
@@ -35093,6 +35161,11 @@ const G={
   stations:SLOTS.map(([x,y])=>({x,y,k:['coral'],n:1})),
   waitSpot:[20.5,44.5],
   strats:{high:'Coral High',low:'Coral Low',algae:'Algae',defense:'Defense',flex:'Flex'},
+  // SCORE IN: CORAL level or where ALGAE goes (each choice only steers its own piece); partners who reach higher leave L1 / L2 to a low robot
+  goalModes:[{k:'L1',name:'L1',piece:'coral',f:t=>t.kind==='trough',low:true},{k:'L2',name:'L2',piece:'coral',f:t=>t.kind==='reef'&&t.lv===2,low:true},
+    {k:'L3',name:'L3',piece:'coral',f:t=>t.kind==='reef'&&t.lv===3,need:st=>st.reach>=3,msg:'Your elevator doesn’t reach L3'},{k:'L4',name:'L4',piece:'coral',f:t=>t.kind==='reef'&&t.lv===4,need:st=>st.reach>=4,msg:'Your elevator doesn’t reach L4'},
+    {k:'net',name:'NET',piece:'algae',f:t=>t.kind==='net',need:st=>st.net,msg:'Shooting the NET needs the Algae Net Shooter'},{k:'proc',name:'PROC',piece:'algae',f:t=>t.kind==='proc',need:st=>st.claw,msg:'The PROCESSOR needs an ALGAE claw'}],
+  lowOnly:st=>st.reach<=2, lowLeave:3,
   aiStrats:['high','high','low','algae'],
   valW:1,
   preload:()=>({k:'coral',n:1}),
@@ -35116,9 +35189,9 @@ const G={
           const bl=blocksLv(R.algae[f])===l; if(bl&&!knock) continue;
           const b=!R.peg[f][0][l]?0:!R.peg[f][1][l]?1:-1; if(b<0) continue;
           const pts=(auto?PTS.auto:PTS.tele)[l], rpB=rp.n[l]<7&&rp.met<rp.need?1.2:0;
-          out.push({kind:'reef',f,b,lv:l,key,spot:sp,at,val:pts+rpB-(bl?1:0),zone:bl?['high','algae']:l>=3?'high':'low',extra:(bl?(r.spc>0?.3:r.st.knockT||1.2):0)+(r.st.strafe?0:1),knock:bl});
+          out.push({kind:'reef',f,b,lv:l,key,spot:sp,at,val:pts+rpB-(bl?1:0),zone:bl?['high','algae']:l>=3?'high':'low',extra:(bl?(r.spc>0?.3:r.st.knockT||1.2):0)+(r.st.strafe?0:1),knock:bl,low:l===2});
         }
-        out.push({kind:'trough',f,lv:1,key,spot:sp,at,extra:r.st.strafe?0:.6,val:(auto?3:2)+(rp.n[1]<7&&rp.met<rp.need?1.2:0)-(R.trough[f]>=4?1.5:0)-(plan==='high'&&r.st.reach>=3?3:0),zone:'low'});
+        out.push({kind:'trough',f,lv:1,key,spot:sp,at,extra:r.st.strafe?0:.6,quick:TROUGH_Q,placeAcc:.97,low:true,val:(auto?3:2)+(rp.n[1]<7&&rp.met<rp.need?1.2:0)-(R.trough[f]>=4?1.5:0)-(plan==='high'&&r.st.reach>=3?3:0),zone:'low'});
       }
     }
     if(k==='algae'&&r.st.claw){
@@ -35137,6 +35210,7 @@ const G={
   },
   bias(m,r,t,plan){
     if(t.kind==='proc'&&r.st.net) return 2.5;            // shooters prefer the NET (no gift to the other human player)
+    if(t.kind==='trough') return r.st.can.coral.place*(1-TROUGH_Q);   // picking on its own (AUTO), a robot weighs the TROUGH as before; the quick drop is for robots told to go L1
     return 0;
   },
   floorBias(m,r,f){const own=M(r.A,13.5,40);return Math.abs(f.y-own.y)>20?9:0},
@@ -36204,14 +36278,19 @@ function screenMatch(){
   // every match is seeded and its inputs recorded, so it can be replayed exactly from Past Matches
   const SS=SV(), BOOSTS=SS.boosts, run=new SimRun(SS.year,teams,(Math.random()*2**31)|0,{trophies:SAVE.trophies}), m=run.m, me=run.me;
   const ready={}; BOOSTS.forEach(b=>ready[b.k]=0); // match time when each boost is ready again
+  // SCORE IN shows only the choices this robot can use (no bar when there's nothing to choose); GO FOR / MODE / SCORE IN carry over from the last match
+  const GM=m.setGoalMode?(m.goalModes||[]).filter(g=>!g.need||g.need(me.st)):[], PM=m.setPlayMode?SS.game.playModes.filter(g=>!g.need||g.need(me.st)):[], PT=m.setWant?(SS.game?SS.game.pieceTypes:['hatch','cargo']):[];
+  const CTL=SAVE.ctl||{}, cw=PT.includes(CTL.w)?CTL.w:'', cm=PM.some(g=>g.k===CTL.m)?CTL.m:'', cg=GM.length>1&&GM.some(g=>g.k===CTL.g)?CTL.g:'';
+  if(cw) run.input('w',cw); if(cm) run.input('m',cm); if(cg) run.input('g',cg);
+  const keep=(k,v)=>{SAVE.ctl={...(SAVE.ctl||{}),[k]:v||''};persist()};
   show(`<div class="mhud"><div class="sb" style="background:${AC[P]}"><span class="l">You · ${myColor}</span><span class="s" id="sB">0</span></div>
     <div class="clock"><span class="t" id="clk">${fmtT(SS.rules.auto)}</span><span class="p" id="ph">${AUTO_NAME()}</span></div>
     <div class="sb right" style="background:${AC[O]}"><span class="l">${myColor==='blue'?'red':'blue'}</span><span class="s" id="sT">0</span></div></div>
     <div class="hubline"><div class="hubpill" id="hB"><span>YOU</span><span id="hBt"></span></div><div class="hubpill" id="hT"><span>THEM</span><span id="hTt"></span></div><button class="spd" id="spd" aria-label="Match speed">${SPEED}x</button>${soundBtn()}</div>
     <div class="fieldwrap" id="fw"><canvas id="fc" tabindex="0" aria-label="Match field. With a remote or keyboard, use the arrows to aim and OK to send your robot there."></canvas><div class="fcur" id="fcur"></div></div>
-    ${m.setWant?`<div class="piecebar" role="group" aria-label="Game piece"><span class="pblabel">GO FOR</span><button data-want="" class="on">AUTO</button>${(SS.game?SS.game.pieceTypes:['hatch','cargo']).map(k=>`<button data-want="${k}">${SS.game?SS.game.pieces[k].name:k.toUpperCase()}</button>`).join('')}<span class="pbheld" id="held"></span></div>`:''}
-    ${m.setPlayMode?`<div class="piecebar" role="group" aria-label="Robot mode"><span class="pblabel">MODE</span><button data-mode="" class="on">${SS.game.playModeDefault||'AUTO'}</button>${SS.game.playModes.map(g=>`<button data-mode="${g.k}">${g.name}</button>`).join('')}</div>`:''}
-    ${m.setGoalMode?`<div class="piecebar" role="group" aria-label="Where to score"><span class="pblabel">SCORE IN</span><button data-goal="" class="on">AUTO</button>${SS.game.goalModes.map(g=>`<button data-goal="${g.k}">${g.name}</button>`).join('')}</div>`:''}
+    ${PT.length?`<div class="piecebar" role="group" aria-label="Game piece"><span class="pblabel">GO FOR</span><button data-want="" class="${cw?'':'on'}">AUTO</button>${PT.map(k=>`<button data-want="${k}" class="${cw===k?'on':''}">${SS.game?SS.game.pieces[k].name:k.toUpperCase()}</button>`).join('')}<span class="pbheld" id="held"></span></div>`:''}
+    ${PM.length?`<div class="piecebar" role="group" aria-label="Robot mode"><span class="pblabel">MODE</span><button data-mode="" class="${cm?'':'on'}">${SS.game.playModeDefault||'AUTO'}</button>${PM.map(g=>`<button data-mode="${g.k}" class="${cm===g.k?'on':''}">${g.name}</button>`).join('')}</div>`:''}
+    ${GM.length>1?`<div class="piecebar${GM.length>4?' pb7':''}" role="group" aria-label="Where to score"><span class="pblabel">SCORE IN</span><button data-goal="" class="${cg?'':'on'}">AUTO</button>${GM.map(g=>`<button data-goal="${g.k}" class="${cg===g.k?'on':''}">${g.name}</button>`).join('')}</div>`:''}
     <div class="boosts${BOOSTS.length>4?' b5':''}">${BOOSTS.map(b=>`<button class="boost-${b.k}" data-b="${b.k}"><span class="bn">${b.name}</span><small class="bs">${b.sub}</small><span class="cd"></span></button>`).join('')}</div>`);
   Music.play('match'); wireSound();
   // back during a match: pause and ask before leaving (the match won't count)
@@ -36227,9 +36306,9 @@ function screenMatch(){
     const availH=window.innerHeight-$('.mhud').offsetHeight-$('.hubline').offsetHeight-$('.boosts').offsetHeight-[...app.querySelectorAll('.piecebar')].reduce((s,x)=>s+x.offsetHeight,0)-12,availW=fw.clientWidth-8;S=Math.max(4,Math.min(availW/FW,availH/FL));cv.style.width=FW*S+'px';cv.style.height=FL*S+'px';cv.width=FW*S*dpr;cv.height=FL*S*dpr;requestAnimationFrame(()=>placeCur())};
   fit(); window.onresize=fit;
   app.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{const k=b.dataset.b;if(m.t<ready[k]||m.t>=m.end)return;const res=run.input('b',k);if(res&&res.msg){toast(res.msg);return}if(!(m.boostGate&&m.boostGate(k,me)))ready[k]=m.t+BOOST_CD});
-  app.querySelectorAll('[data-goal]').forEach(b=>b.onclick=()=>{const res=run.input('g',b.dataset.goal||null);if(res&&res.msg)return toast(res.msg);app.querySelectorAll('[data-goal]').forEach(x=>x.classList.toggle('on',x===b))});
-  app.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{const res=run.input('m',b.dataset.mode||null);if(res&&res.msg)return toast(res.msg);app.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('on',x===b));if(res&&res.auto)toast(b.textContent+' starts in TELEOP')});
-  app.querySelectorAll('[data-want]').forEach(b=>b.onclick=()=>{run.input('w',b.dataset.want||null);app.querySelectorAll('[data-want]').forEach(x=>x.classList.toggle('on',x===b))});
+  app.querySelectorAll('[data-goal]').forEach(b=>b.onclick=()=>{const res=run.input('g',b.dataset.goal||null);if(res&&res.msg)return toast(res.msg);keep('g',b.dataset.goal);app.querySelectorAll('[data-goal]').forEach(x=>x.classList.toggle('on',x===b));if(b.dataset.goal&&m.isAuto&&m.isAuto())toast(b.textContent+' starts in TELEOP')});
+  app.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{const res=run.input('m',b.dataset.mode||null);if(res&&res.msg)return toast(res.msg);keep('m',b.dataset.mode);app.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('on',x===b));if(res&&res.auto)toast(b.textContent+' starts in TELEOP')});
+  app.querySelectorAll('[data-want]').forEach(b=>b.onclick=()=>{run.input('w',b.dataset.want||null);keep('w',b.dataset.want);app.querySelectorAll('[data-want]').forEach(x=>x.classList.toggle('on',x===b))});
   let seenEv=0;
   $('#spd').onclick=()=>{SPEED=SPEED===1?2:SPEED===2?4:1;$('#spd').textContent=SPEED+'x'};
   const els={sB:$('#sB'),sT:$('#sT'),clk:$('#clk'),ph:$('#ph'),hB:$('#hB'),hT:$('#hT'),hBt:$('#hBt'),hTt:$('#hTt')};
@@ -36527,7 +36606,7 @@ function screenPractice(prev){
    A random install ID (no name, email or device info) plus small events: app opened, robot created, match played,
    replay / video / share / guide used. Batched, sent to the BOTS Admin database, never shown to other players.
    Players can turn it off from the main menu; the queue is dropped when they do. */
-const APP_VERSION='4.32';
+const APP_VERSION='4.33';
 const TELE_KEY='bots_usage_v1';
 const uuid4=()=>{if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();const b=new Uint8Array(16);crypto.getRandomValues(b);b[6]=b[6]&15|64;b[8]=b[8]&63|128;
   const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`};
@@ -36843,6 +36922,14 @@ if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('messa
 /* ---------- what's new: shown once after BOTS updates ----------
    Notes ship with the app. App-wide notes show for everyone; season notes only for seasons this player can play. */
 const WHATS_NEW=[
+  {v:'4.33',app:['New SCORE IN bar in more seasons: pick where your robot scores (2018, 2019, 2022, 2023, 2025, and 2024 as before). It only shows choices your robot can reach, falls back to any open spot when that one is full, and remembers your choice for the next match, along with GO FOR and MODE.',
+    'Low targets are now faster to score when you choose them, and partners who reach higher leave the low targets to a low-scoring specialist. Picking on its own (AUTO), your robot chooses targets as before.'],
+    seasons:{2023:['HYBRID is a floor placement now: quick, sure, and no lining up a CONE on a pole. The Hybrid Scorer can be upgraded to place faster still.','New FEED choice on SCORE IN: shuttle pieces to the front of your GRID for partners with a floor intake (the other alliance can’t take them). A robot with no open node left feeds by itself instead of waiting.'],
+      2025:['The L1–L2 Arm places faster than a tall elevator, and L1 is a quick drop into the TROUGH.','GO FOR ALGAE no longer leaves your robot waiting when the ALGAE runs out: it grabs CORAL instead.'],
+      2022:['LOWER HUB shots are a quick dump at the fender.'],
+      2020:['The Low Port Dumper empties all five POWER CELLS in about two seconds.'],
+      2018:['Fixed: robots could never load at a PORTAL (they drove there and left empty), so matches ran out of cubes. The Switch Arm now places faster on the SWITCH and in the EXCHANGE and can be upgraded.'],
+      2017:['Fixed: robots that went for a wall HOPPER got stuck there and never loaded FUEL, so FUEL robots sat still for most of the match. HOPPER autos work too. Every alliance scores more now, and upgrades matter more.']}},
   {v:'4.32',app:['Custom autos can now have up to 12 steps (was 7), so a fast robot can fill all of AUTO. The time bar still shows what fits before TELEOP starts.']},
   {v:'4.31',seasons:{2023:['Fixed: your robot no longer goes on defense by itself (or lights up DEFEND) when it has nothing left to score. Only the DEFEND button puts it on defense. When there’s no open node it waits and shows a hint.'],
     2018:['Fixed: your robot no longer goes on defense by itself when the field runs out of cubes. Only the DEFEND button puts it on defense; otherwise it waits and shows a hint.']}},
@@ -37041,7 +37128,7 @@ const SEASON_GUIDE={
     manual:'https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf',video:'https://www.youtube.com/watch?v=_fybREErgyM'},
   2025:{overview:'Score CORAL on your REEF (levels 1–4), clear ALGAE into the PROCESSOR or NET, and finish hanging from a CAGE on the BARGE.',
     scoring:['CORAL: L1 2 · L2 3 · L3 4 · L4 5 (more in AUTO)','ALGAE: PROCESSOR 6 · NET 4','LEAVE: 3','BARGE: PARK 2 · SHALLOW CAGE 6 · DEEP CAGE 12','RP: AUTO · CORAL (7 on each level) · BARGE (14 pts) — wins are worth 3'],
-    tips:['An elevator that reaches L4 is the biggest upgrade: 5 points a CORAL and it unlocks the best autos.','ALGAE on the REEF blocks levels — knock it off to open them up.','Two ALGAE in each PROCESSOR (co-op) drops the CORAL RP to three levels.','A deep climb is 12 points and nearly guarantees the BARGE RP with one partner.','Tap CORAL or ALGAE on the GO FOR bar to choose what your robot chases.'],
+    tips:['An elevator that reaches L4 is the biggest upgrade: 5 points a CORAL and it unlocks the best autos.','ALGAE on the REEF blocks levels — knock it off to open them up.','Two ALGAE in each PROCESSOR (co-op) drops the CORAL RP to three levels.','A deep climb is 12 points and nearly guarantees the BARGE RP with one partner.','Tap CORAL or ALGAE on the GO FOR bar to choose what your robot chases. When none of that piece is left, it grabs the other one instead of waiting.','SCORE IN picks the CORAL level (L1–L4) and where ALGAE goes (NET or PROC). L1 is a quick drop into the TROUGH, and the L1–L2 Arm places faster than a tall elevator: partners who reach higher leave L1 and L2 to you.'],
     manual:'https://firstfrc.blob.core.windows.net/frc2025/Manual/2025GameManual.pdf',video:'https://youtu.be/YNyzrkLxAtA'},
   2024:{overview:'Shoot NOTES into the SPEAKER, bank them in the AMP to AMPLIFY the SPEAKER, then get ONSTAGE on the chains at the end.',
     scoring:['SPEAKER: 2 (5 in AUTO, 5 while AMPLIFIED)','AMP: 1 (2 in AUTO) — two banked NOTES amplify for 10 s','LEAVE: 2','STAGE: PARK 1 · ONSTAGE 3 · HARMONY +2 · SPOTLIT +1 · TRAP 5','RP: MELODY (18 notes, 15 with co-op) · ENSEMBLE (10 stage pts + 2 onstage)'],
@@ -37049,23 +37136,23 @@ const SEASON_GUIDE={
     manual:'https://firstfrc.blob.core.windows.net/frc2024/Manual/2024GameManual.pdf',video:'https://youtube.com/playlist?list=PLZT9pIgNOV6ai8nBeeLlC1PnDIhhVHV3k'},
   2023:{overview:'Place CONES and CUBES on your GRID to build LINKS, then dock and balance on the CHARGE STATION.',
     scoring:['GRID: bottom 2 · middle 3 · top 5 (+1 in AUTO)','LINK (3 in a row): 5','MOBILITY: 3','CHARGE STATION: AUTO docked 8 / engaged 12 · END GAME docked 6 / engaged 10 · PARK 2','RP: SUSTAINABILITY (5 links, 4 with co-op) · ACTIVATION (26 charge station pts)'],
-    tips:['Reaching the top row is the biggest scoring upgrade.','Fill rows in threes — every LINK is 5 bonus points.','Score 3 pieces in the center CO-OP grid with the other alliance to make SUSTAINABILITY easier.','Auto-balance makes ENGAGED far more reliable for everyone on the station.','Use GO FOR to pick cones or cubes when your grid needs a specific piece.'],
+    tips:['Reaching the top row is the biggest scoring upgrade.','Fill rows in threes — every LINK is 5 bonus points.','Score 3 pieces in the center CO-OP grid with the other alliance to make SUSTAINABILITY easier.','Auto-balance makes ENGAGED far more reliable for everyone on the station.','Use GO FOR to pick cones or cubes when your grid needs a specific piece.','SCORE IN picks the HYBRID, MID or HIGH row (any open node when that row is full). The HYBRID row is on the floor: placing there is quick, sure and needs no lining up, and the Hybrid Scorer gets faster with upgrades. Partners who reach higher leave the HYBRID row to a hybrid robot.','FEED (on SCORE IN) shuttles pieces to the front of your GRID for partners with a floor intake. A robot with nothing left to score feeds by itself.'],
     manual:'https://firstfrc.blob.core.windows.net/frc2023/Manual/2023FRCGameManual.pdf',video:'https://youtube.com/playlist?list=PLZT9pIgNOV6Z1KGc3k1GswZmKvrYbPlmU'},
   2022:{overview:'Shoot your alliance’s CARGO into the central HUB. Scored CARGO rolls back out onto the field, so it’s a race. Finish by climbing the HANGAR rungs.',
     scoring:['UPPER HUB: 2 (4 in AUTO) · LOWER HUB: 1 (2 in AUTO)','TAXI: 2','HANGAR: LOW 4 · MID 6 · HIGH 10 · TRAVERSAL 15','RP: CARGO BONUS (20 cargo, 18 with QUINTET) · HANGAR BONUS (16 pts)'],
-    tips:['The TERMINAL runs out fast — you need a floor intake.','Tap a CARGO to grab it, tap the HUB to shoot from your longest range, or tap the TERMINAL to load there.','A color sorter spits out the other alliance’s CARGO without losing time.','Climb Now sends you to the HANGAR early; Traversal is worth 15.','Five CARGO in AUTO earns QUINTET and lowers the CARGO BONUS to 18.'],
+    tips:['The TERMINAL runs out fast — you need a floor intake.','Tap a CARGO to grab it, tap the HUB to shoot from your longest range, or tap the TERMINAL to load there.','A color sorter spits out the other alliance’s CARGO without losing time.','Climb Now sends you to the HANGAR early; Traversal is worth 15.','Five CARGO in AUTO earns QUINTET and lowers the CARGO BONUS to 18.','SCORE IN: LOWER is a quick dump at the fender for 1 point, UPPER is worth 2, PAD shoots from the protected LAUNCH PADS (long-range shooters only).'],
     manual:'https://firstfrc.blob.core.windows.net/frc2022/Manual/2022FRCGameManual.pdf',video:'https://youtube.com/playlist?list=PLZT9pIgNOV6ZZ0Nlwte7ZaE-_DGoAFPQF'},
   2020:{overview:'Shoot POWER CELLS into the POWER PORT to charge the SHIELD GENERATOR, spin the CONTROL PANEL, and hang from the GENERATOR SWITCH at the end.',
     scoring:['POWER PORT: BOTTOM 1 · OUTER 2 · INNER 3 (doubled in AUTO)','INITIATION LINE: 5','CONTROL PANEL: ROTATION 10 · POSITION 20','END GAME: HANG 25 · PARK 5 · SWITCH LEVEL 15','RP: SHIELD GENERATOR ENERGIZED (65 end pts) · OPERATIONAL (stage 3)'],
-    tips:['Short robots fit under the TRENCH RUN where cells are staged; tall shooters can’t.','Better shooters hit the INNER PORT for 3 per cell.','A CONTROL PANEL spinner unlocks the later stages and the OPERATIONAL RP.','Tap cells, the LOADING BAY or the POWER PORT to direct your robot.','Two hangers balanced on the switch earn LEVEL for 15 more.'],
+    tips:['Short robots fit under the TRENCH RUN where cells are staged; tall shooters can’t.','Better shooters hit the INNER PORT for 3 per cell.','A CONTROL PANEL spinner unlocks the later stages and the OPERATIONAL RP.','Tap cells, the LOADING BAY or the POWER PORT to direct your robot.','Two hangers balanced on the switch earn LEVEL for 15 more.','The Low Port Dumper empties all five POWER CELLS into the BOTTOM PORT in about two seconds.'],
     manual:'https://firstfrc.blob.core.windows.net/frc2020/Manual/2020FRCGameSeasonManual.pdf',video:'https://www.youtube.com/watch?v=gmiYWTmFRVE'},
   2019:{overview:'Place HATCH PANELS and CARGO on the CARGO SHIP and ROCKETS, then climb the HAB. During SANDSTORM drivers can’t see the field.',
     scoring:['HATCH PANEL: 2 · CARGO: 3 (needs a hatch in front of it)','SANDSTORM bonus: 3 from HAB level 1, 6 from level 2','HAB CLIMB: level 1 3 · level 2 6 · level 3 12','RP: COMPLETE ROCKET · HAB DOCKING (15 pts)'],
-    tips:['Rockets need both hatch panels on a level before CARGO stays in.','An elevator reaching level 3 is needed to complete a ROCKET alone.','Agree on autos and strategies before the match; weaker partners may abandon the plan.','Use the HATCH / CARGO toggle and tap a bay or rocket to place what you hold.','An edge L3 climber leaves room for both partners on level 3.'],
+    tips:['Rockets need both hatch panels on a level before CARGO stays in.','An elevator reaching level 3 is needed to complete a ROCKET alone.','Agree on autos and strategies before the match; weaker partners may abandon the plan.','Use the HATCH / CARGO toggle and tap a bay or rocket to place what you hold.','An edge L3 climber leaves room for both partners on level 3.','SCORE IN sends your robot to the CARGO SHIP or a ROCKET level; it takes any open spot when that one is full.'],
     manual:'https://firstfrc.blob.core.windows.net/frc2019/Manual/2019FRCGameSeasonManual.pdf',video:'https://youtu.be/Mew6G_og-PI'},
   2018:{overview:'Place POWER CUBES on SWITCHES and the SCALE to own them, scoring points every second. Feed the VAULT for POWER UPS and climb the SCALE to FACE THE BOSS.',
     scoring:['Ownership: 2 per second in AUTO, 1 per second in TELEOP','VAULT: 5 per cube — FORCE, BOOST and LEVITATE power-ups','AUTO RUN: 5','CLIMB 30 · PARK 5','RP: AUTO QUEST (3 auto runs + own switch) · FACE THE BOSS (3 climbs)'],
-    tips:['Your plate side changes every match — check the field lights.','A scale-height lift opens the most valuable target on the field.','One extra cube is enough to flip a plate; keep an eye on the count.','LEVITATE counts as a climb for FACE THE BOSS.','Use your Power Up boost when you’re about to lose a plate.'],
+    tips:['Your plate side changes every match — check the field lights.','A scale-height lift opens the most valuable target on the field.','One extra cube is enough to flip a plate; keep an eye on the count.','LEVITATE counts as a climb for FACE THE BOSS.','Use your Power Up boost when you’re about to lose a plate.','SCORE IN picks SWITCH, SCALE or VAULT. The Switch Arm places on the SWITCH and in the EXCHANGE faster than a tall lift (and faster still with upgrades); partners who reach the SCALE leave those to you.'],
     manual:'https://firstfrc.blob.core.windows.net/frc2018/Manual/2018FRCGameSeasonManual.pdf',video:'https://www.youtube.com/watch?v=HZbdwYiCY74'},
   2017:{overview:'Deliver GEARS to the AIRSHIP to start its ROTORS, shoot FUEL into the BOILER for kPa, and climb your rope to the TOUCHPAD before time runs out.',
     scoring:['ROTORS: 60 each in AUTO · 40 in TELEOP','BOILER high goal: 1 kPa per FUEL in AUTO, per 3 FUEL in TELEOP (kPa = points)','BASELINE: 5','TOUCHPAD climb: 50','RP: 40 kPa · all 4 ROTORS'],
