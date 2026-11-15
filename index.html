@@ -31480,9 +31480,15 @@ class MatchDS{
     const plan=this.planOf(r);
     if(r.def>0||(plan==='defense'&&ph.k!=='auto')||(!r.strat&&r.aiDef&&ph.k==='tele'&&!r.held&&Math.random()<.02)){
       if(r.def<=0&&plan!=='defense') r.def=8;
-      const foes=this.robots.filter(o=>o.A!==A&&o.habLv===0&&o.lock<=0);
-      if(foes.length){const tgt=foes.sort((a,b)=>b.piecePts-a.piecePts)[0];r.defT=tgt;this.release(r);
-        this.setGoal(r,{type:'defend',x:clamp(tgt.x,1.6,25.4),y:clamp(tgt.y+(tgt.A==='B'?-1.2:1.2),1.6,52.4)});if(!r.path.length)this.planPath(r,r.goal);return}
+      // stick with one target for a while (re-picking the top scorer every tick sent defenders back and forth); a robot that's loading or placing is still worth blocking
+      const ok=o=>o&&o.A!==A&&o.habLv===0&&!o.climbing;
+      let tgt=ok(r.defT)&&t<(r.defUntil||0)?r.defT:null;
+      if(!tgt){const foes=this.robots.filter(ok);if(foes.length){tgt=foes.map(o=>({o,s:o.piecePts-this.travel(r,o)*2})).sort((a,b)=>b.s-a.s)[0].o;r.defUntil=t+8}}
+      if(tgt){r.defT=tgt;this.release(r);const g={type:'defend',x:clamp(tgt.x,1.6,25.4),y:clamp(tgt.y+(tgt.A==='B'?-1.2:1.2),1.6,52.4)};
+        const n=r.path.length, from=n>1?r.path[n-2]:{x:r.x,y:r.y}, clear=(a,b)=>{const d=Math.hypot(b.x-a.x,b.y-a.y),k=Math.max(1,Math.ceil(d/.5));for(let i=1;i<=k;i++)if(this.blocked(r,a.x+(b.x-a.x)*i/k,a.y+(b.y-a.y)*i/k))return false;return true};
+        if(n&&r.goal&&r.goal.type==='defend'&&clear(from,g)){r.goal=g;r.path[n-1]={x:g.x,y:g.y}}   // follow it without replanning while the way is clear
+        else{this.setGoal(r,g);if(!r.path.length)this.planPath(r,r.goal)}
+        return}
     }
     r.defT=null;
     // carrying something: go score it
@@ -31993,6 +31999,11 @@ class GenMatch{
       out.push(pts[far]); ax=pts[far].x; ay=pts[far].y; k=far+1}
     r.path=out.length?out:[goal];
   }
+  // follow a moving goal (a defense target): stretch the current path's last leg while the way there is clear, replan only when it isn't
+  chase(r,g){const n=r.path.length, from=n>1?r.path[n-2]:{x:r.x,y:r.y};
+    if(n&&r.goal&&r.goal.type===g.type&&this.clearLine(r,from,g)){r.goal=g;r.path[n-1]={x:g.x,y:g.y};return}
+    this.setGoal(r,g)}
+  clearLine(r,a,b){const d=Math.hypot(b.x-a.x,b.y-a.y),n=Math.max(1,Math.ceil(d/.5));for(let k=1;k<=n;k++)if(this.blocked(r,a.x+(b.x-a.x)*k/n,a.y+(b.y-a.y)*k/n))return false;return true}
   setGoal(r,g){const ch=!r.goal||r.goal.type!==g.type||Math.abs(r.goal.x-g.x)+Math.abs(r.goal.y-g.y)>1||(!r.path.length&&dist(r,g)>.9);r.goal=g;if(ch)this.planPath(r,g)}   // also replan when pushed off the end of a path
   travel(r,p){return dist(r,p)*1.25/r.st.speed+.4}
   /* ----- where pieces come from ----- */
@@ -32047,9 +32058,13 @@ class GenMatch{
     const plan=this.planOf(r);
     if(r.def>0||(plan==='defense'&&ph.k!=='auto')||(!r.strat&&r.aiDef&&ph.k==='tele'&&!r.held&&Math.random()<.02)){
       if(r.def<=0&&plan!=='defense') r.def=8;
-      const foes=this.robots.filter(o=>o.A!==A&&!o.done&&o.lock<=0);
-      if(foes.length){const tgt=foes.sort((a,b)=>b.pts-a.pts)[0];r.defT=tgt;this.release(r);
-        this.setGoal(r,{type:'defend',x:clamp(tgt.x,1.6,FW-1.6),y:clamp(tgt.y+(tgt.A==='B'?-1.2:1.2),1.6,FL-1.6)});return}
+      // stick with one target for a while (re-picking the top scorer every tick sent defenders back and forth across the field);
+      // a foe that's loading or scoring is still worth blocking, so it stays a target
+      const ok=o=>o&&o.A!==A&&!o.done&&!o.climbing;
+      let tgt=ok(r.defT)&&this.t<(r.defUntil||0)?r.defT:null;
+      if(!tgt){const foes=this.robots.filter(ok);if(foes.length){tgt=foes.map(o=>({o,s:o.pts-this.travel(r,o)*2})).sort((a,b)=>b.s-a.s)[0].o;r.defUntil=this.t+8}}
+      if(tgt){r.defT=tgt;this.release(r);
+        this.chase(r,{type:'defend',x:clamp(tgt.x,1.6,FW-1.6),y:clamp(tgt.y+(tgt.A==='B'?-1.2:1.2),1.6,FL-1.6)});return}
     }
     r.defT=null;
     if(G.think&&G.think(this,r)) return;
@@ -32058,7 +32073,7 @@ class GenMatch{
       const k=r.held.k, c=this.can(r,k);
       if(r.task&&r.task.type==='score'){const sp=r.task.target.spot;this.setGoal(r,{type:'score',x:sp.x,y:sp.y});return}
       if(r.task&&r.task.type==='get'&&r.task.forced&&r.task.piece===k&&r.held.n<(c?c.cap:1)){const sp=r.task.src.spot;this.setGoal(r,{type:'get',x:sp.x,y:sp.y});return}
-      if(c&&c.cap>1&&r.held.n<c.cap&&ph.k!=='auto'){const src=this.source(r,k);if(src&&src.kind==='floor'&&src.cost<(G.topUp||3.2)){this.goGet(r,k,src);return}}
+      if(c&&c.cap>1&&r.held.n<c.cap&&ph.k!=='auto'){const src=this.source(r,k);if(src&&src.kind==='floor'&&(G.topUpDrive!=null?src.cost-c.load<G.topUpDrive:src.cost<(G.topUp||3.2))){this.goGet(r,k,src);return}}
       if(r.task&&r.task.type==='get'&&r.task.piece===k&&r.held.n<(c?c.cap:1)){const sp=r.task.src.spot;this.setGoal(r,{type:'get',x:sp.x,y:sp.y});return}
       let tg=r.goalMode&&ph.k!=='auto'?this.bestTarget(r,k,t=>this.goalOk(r,t,k)):null;   // the player's SCORE IN toggle (falls back if that spot is taken)
       if(!tg) tg=this.bestTarget(r,k);
@@ -32069,6 +32084,8 @@ class GenMatch{
       this.setGoal(r,{type:'score',x:tg.spot.x,y:tg.spot.y}); return;
     }
     // empty: pick what to fetch
+    if(r.wantPiece&&r.task&&r.task.type==='get'&&!r.task.forced&&!r.task.auto&&r.task.piece!==r.wantPiece&&this.can(r,r.wantPiece)&&this.targets(r,r.wantPiece).length){
+      const s2=this.source(r,r.wantPiece); if(s2){this.goGet(r,r.wantPiece,s2);return}}   // GO FOR: the chosen piece is gettable again, switch back to it
     if(!r.task||r.task.type!=='get'){
       const opts=G.pieceTypes.filter(k=>this.can(r,k)&&this.targets(r,k).length);
       let k=opts.length>1?(Math.random()<.6?(opts.includes(r.pref)?r.pref:opts[0]):pick(opts)):opts[0];
@@ -32080,7 +32097,8 @@ class GenMatch{
       if(!src){const w=crowdWait(this,r,G.waitSpot?M(A,...G.waitSpot):M(A,13.5,38));this.setGoal(r,{type:'wait',...w});return}
       this.goGet(r,k,src); return;
     }
-    const sp=r.task.src.spot; this.setGoal(r,{type:'get',x:sp.x,y:sp.y});
+    const sp=r.task.src.spot, pf=r.task.src.f; if(pf&&r.task.src.kind==='floor'&&Math.hypot(pf.x-sp.x,pf.y-sp.y)>2){sp.x=pf.x;sp.y=pf.y}   // it rolled away: follow it
+    this.setGoal(r,{type:'get',x:sp.x,y:sp.y});
   }
   goGet(r,k,src){this.release(r);r.task={type:'get',piece:k,src};if(src.f)src.f.claim=r;this.setGoal(r,{type:'get',x:src.spot.x,y:src.spot.y})}
   autoThink(r){
@@ -32117,7 +32135,7 @@ class GenMatch{
   /* ----- actions ----- */
   arrive(r){
     const task=r.task; if(!task||!r.goal) return;
-    const tol=task.type==='get'&&task.src.kind==='floor'?1.9:task.type==='score'&&task.target.shoot?(task.target.tol||1.2):.6;
+    const tol=task.type==='get'&&task.src.kind==='floor'?(task.src.f&&dist(r.goal,task.src.f)>.5?.6:1.9):task.type==='score'&&task.target.shoot?(task.target.tol||1.2):.6;
     if(dist(r,r.goal)>tol&&!(task.type==='get'&&task.src.kind==='floor'&&!r.path.length&&dist(r,task.src.f)<3)) return;   // as close as the robot can get to a wedged piece counts
     const autoF=this.isAuto()&&r.autoPlan?GEN_AUTO_F:1, od=r.od>0?.6:1;
     if(task.type==='get'){
@@ -32207,8 +32225,10 @@ class GenMatch{
       if(f.x<.4){f.x=.4;f.vx=Math.abs(f.vx)*.5} if(f.x>FW-.4){f.x=FW-.4;f.vx=-Math.abs(f.vx)*.5}
       if(f.y<.4){f.y=.4;f.vy=Math.abs(f.vy)*.5} if(f.y>FL-.4){f.y=FL-.4;f.vy=-Math.abs(f.vy)*.5}
       for(const q of rects){ if(inR(q,f.x,f.y,.35)){
-        const dl=f.x-(q[0]-.35),dr=(q[2]+.35)-f.x,du=f.y-(q[1]-.35),dd=(q[3]+.35)-f.y,m=Math.min(dl,dr,du,dd);
-        if(m===dl){f.x=q[0]-.35;f.vx=-Math.abs(f.vx)*.5}else if(m===dr){f.x=q[2]+.35;f.vx=Math.abs(f.vx)*.5}else if(m===du){f.y=q[1]-.35;f.vy=-Math.abs(f.vy)*.5}else{f.y=q[3]+.35;f.vy=Math.abs(f.vy)*.5}}}
+        // push it out the nearest side that is still on the field (a structure against a wall used to pop pieces out past the wall, where nobody could reach them)
+        const ex=[[f.x-(q[0]-.35),'l'],[(q[2]+.35)-f.x,'r'],[f.y-(q[1]-.35),'u'],[(q[3]+.35)-f.y,'d']].filter(([,k])=>k==='l'?q[0]-.35>=.4:k==='r'?q[2]+.35<=FW-.4:k==='u'?q[1]-.35>=.4:q[3]+.35<=FL-.4).sort((a,b)=>a[0]-b[0]);
+        const k=ex.length?ex[0][1]:null;
+        if(k==='l'){f.x=q[0]-.35;f.vx=-Math.abs(f.vx)*.5}else if(k==='r'){f.x=q[2]+.35;f.vx=Math.abs(f.vx)*.5}else if(k==='u'){f.y=q[1]-.35;f.vy=-Math.abs(f.vy)*.5}else if(k==='d'){f.y=q[3]+.35;f.vy=Math.abs(f.vy)*.5}}}
     }
   }
   /* drop what the robot holds onto the field */
@@ -32244,9 +32264,24 @@ class GenMatch{
         r.goal=null; r.path=[]; this.setGoal(r,{type:'score',x:tg.spot.x,y:tg.spot.y}); r.think=.3;
         return {x:tg.spot.x,y:tg.spot.y,msg:hit.msg||null}}
     }
+    const tp=this.tapPiece(r,x,y); if(tp&&tp.go) return tp.go; const why=tp&&tp.msg||null;
     x=clamp(x,ROB_R+.05,FW-ROB_R-.05); y=clamp(y,ROB_R+.05,FL-ROB_R-.05);
     if(this.blocked(r,x,y)){let best=null;for(let rad=.4;rad<6&&!best;rad+=.4)for(let k=0;k<16;k++){const a=k/16*6.283,px=x+Math.cos(a)*rad,py=y+Math.sin(a)*rad;if(!this.blocked(r,px,py)){best={x:px,y:py};break}} if(!best)return null;x=best.x;y=best.y}
-    this.release(r); r.manual={x,y,expires:this.t+10}; r.goal=null; r.path=[]; r.think=0; return {x,y};
+    this.release(r); r.manual={x,y,expires:this.t+10}; r.goal=null; r.path=[]; r.think=0; return {x,y,msg:why};
+  }
+  /* a tap on (or right next to) a loose piece: go pick that one up. If the robot can't, it just drives there and says why */
+  tapPiece(r,x,y){
+    const f=this.floor.filter(q=>!q.held&&q.x>0&&q.y>0&&q.x<FW&&q.y<FL&&Math.hypot(q.x-x,q.y-y)<2.4&&!(q.fedFor&&q.fedFor!==r.A)).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];
+    if(!f) return null;
+    const G=this.G, nm=k=>(G.pieces[k]||{}).name||'that piece', c=this.can(r,f.k);
+    if(!c) return {msg:`Your robot can’t carry ${nm(f.k)}`};
+    if(!c.floor) return {msg:`Your intake can’t pick ${nm(f.k)} up off the floor`};
+    if(r.held&&r.held.k!==f.k) return {msg:`Score your ${nm(r.held.k)} first`};
+    if(r.held&&r.held.n>=c.cap) return {msg:'Already full — go score'};
+    for(const o of this.robots) if(o!==r&&o.task&&o.task.src&&o.task.src.f===f) this.release(o);
+    this.release(r); r.manual=null; r.task={type:'get',piece:f.k,src:{kind:'floor',f,spot:{x:f.x,y:f.y}},forced:true}; f.claim=r;
+    r.goal=null; r.path=[]; this.setGoal(r,{type:'get',x:f.x,y:f.y}); r.think=.3;
+    return {go:{x:f.x,y:f.y,msg:null}};
   }
   /* ----- simulation ----- */
   step(dt){
@@ -33553,7 +33588,7 @@ const G={
     const A=r.A, c=r.st.can.cell, full=r.held&&r.held.n>=c.cap;
     const force=(task,goal,msg)=>{m.release(r);r.manual=null;r.task=task;r.goal=null;r.path=[];m.setGoal(r,goal);r.think=.3;return {x:goal.x,y:goal.y,msg}};
     const port=M(A,PORT.x,PORT.y);
-    if(Math.hypot(x-port.x,y-port.y)<4){
+    if(Math.hypot(x-port.x,y-port.y)<4&&(r.held||!m.floor.some(f=>f.k==='cell'&&Math.hypot(f.x-x,f.y-y)<1.6))){   // empty-handed, a tap on a cell by the PORT grabs it
       if(!r.held) return {msg:'No POWER CELLS to shoot — grab some first'};
       if(r.st.dump){const tg=G.targets(m,r,'cell')[0];return force({type:'score',target:tg,forced:true},{type:'score',x:tg.spot.x,y:tg.spot.y},'Dumping in the BOTTOM PORT')}
       const base=Math.atan2(r.y-port.y,r.x-port.x)||(A==='B'?-Math.PI/2:Math.PI/2), R0=c.range-.6; let spot=null;
@@ -33859,6 +33894,7 @@ const G={
   stations:[TERM_ST],
   waitSpot:[13.5,38.5],
   strats:{upper:'Upper Hub',fender:'Fender',terminal:'Terminal',defense:'Defense',flex:'Flex'},
+  topUpDrive:2.2,   // holding one CARGO, a robot grabs a second one within about 2 s of extra driving before it shoots (the load happens either way)
   // SCORE IN: LOWER (a quick dump at the fender), UPPER, or the protected LAUNCH PADS; partners with a shooter leave the LOWER HUB to a dump robot
   goalModes:[{k:'lower',name:'LOWER',f:t=>t.kind==='lower',low:true},{k:'upper',name:'UPPER',f:t=>t.kind==='upper'||t.kind==='pad',need:st=>st.upper,msg:'Your robot can’t shoot into the UPPER HUB'},{k:'pad',name:'PAD',f:t=>t.kind==='pad',need:st=>st.range>=17.2,msg:'LAUNCH PAD shots need a long-range shooter'}],
   lowOnly:st=>!st.upper, lowLeave:3,
@@ -33959,7 +33995,7 @@ const G={
     const A=r.A, k=own(A), c=m.can(r,k), full=r.held&&r.held.n>=c.cap;
     const force=(task,goal,msg)=>{m.release(r);r.manual=null;r.task=task;r.goal=null;r.path=[];m.setGoal(r,goal);r.think=.3;return {x:goal.x,y:goal.y,msg}};
     // the HUB
-    if(Math.hypot(x-HUB.x,y-HUB.y)<HUB.h+2.6){
+    if(Math.hypot(x-HUB.x,y-HUB.y)<HUB.h+2.6&&(r.held||!m.floor.some(f=>f.k===k&&Math.hypot(f.x-x,f.y-y)<1.6))){   // empty-handed, a tap on a CARGO by the HUB grabs it
       if(!r.held) return {msg:'No CARGO to shoot — grab some first'};
       const at={x:HUB.x,y:HUB.y}, dx=r.x-HUB.x, dy=r.y-HUB.y, d=Math.hypot(dx,dy)||.01, a0=Math.atan2(dy,dx);
       const far=r.st.upper&&c.range>fenderR(dx/d,dy/d)+1.5;
@@ -35113,14 +35149,18 @@ const dislodge=(m,A,f)=>{const R=m.reef[A]; if(!R.algae[f]) return; R.algae[f]=n
   const p=M(A,...faceP(f,APO+1.4)), a=Math.atan2(p.y-M(A,RC.x,RC.y).y,p.x-M(A,RC.x,RC.y).x)+rnd(-.6,.6), v=rnd(3,6);
   m.floor.push({x:p.x,y:p.y,k:'algae',vx:Math.cos(a)*v,vy:Math.sin(a)*v})};
 
-// the engine drives to the nearest free grid cell when a piece sits in a blocked spot, but then refuses the pickup if
-// the robot is > 2.3 ft away — mirror that here so robots never chase a piece they can't take
+// a piece against the BARGE, the REEF or a wall: the engine drives to the nearest free grid cell beside it and picks it up from
+// there, so it counts as reachable when such a cell is within an intake's reach (1.4 ft)
+const REACH=1.4;
+const nearFree=(m,f,low)=>{
+  const {g,W,H,b}=m.grid(low), i0=clamp(Math.floor(f.x/g),0,W-1), j0=clamp(Math.floor(f.y/g),0,H-1); let best=null,bd=1e9;
+  for(let rad=1;rad<10;rad++){for(let di=-rad;di<=rad;di++)for(let dj=-rad;dj<=rad;dj++){if(Math.max(Math.abs(di),Math.abs(dj))!==rad)continue;
+    const i=i0+di,j=j0+dj; if(i<0||j<0||i>=W||j>=H||b[j*W+i])continue; const x=(i+.5)*g,y=(j+.5)*g,d=Math.hypot(x-f.x,y-f.y); if(d<bd){bd=d;best={x,y,d}}}
+    if(best&&best.d<rad*g-g) break}
+  return best};
 const pieceReachable=(m,r,f)=>{
   if(!m.blocked(r,f.x,f.y)) return true;
-  const {g,W,H,b}=m.grid(!!r.st.low), i0=clamp(Math.floor(f.x/g),0,W-1), j0=clamp(Math.floor(f.y/g),0,H-1);
-  for(let rad=1;rad<3;rad++)for(let di=-rad;di<=rad;di++)for(let dj=-rad;dj<=rad;dj++){if(Math.max(Math.abs(di),Math.abs(dj))!==rad)continue;
-    const i=i0+di,j=j0+dj; if(i<0||j<0||i>=W||j>=H||b[j*W+i])continue; return Math.hypot((i+.5)*g-f.x,(j+.5)*g-f.y)<.5}
-  return false};
+  const c=nearFree(m,f,!!r.st.low); return !!c&&c.d<REACH};
 // a CORAL STATION slot is busy when another robot is loading there or will get there first
 const slotBusy=(m,r,spot)=>m.robots.some(o=>o!==r&&!(o.done&&o.hang)&&dist(o,spot)<2.7&&(o.lock>0||dist(o,spot)<dist(r,spot)-.2));
 const freeSlot=(m,r)=>m.stations(r,'coral').filter(s=>!slotBusy(m,r,s.spot)).sort((a,b)=>m.travel(r,a.spot)-m.travel(r,b.spot))[0]||null;
@@ -35267,6 +35307,11 @@ const G={
   },
   tick(m,dt){
     for(const r of m.robots) unjam(m,r,dt);
+    // pieces wedged where no intake can reach them (tight against the BARGE, a wall or a corner) roll back out onto open carpet
+    m.jamT=(m.jamT||0)-dt;
+    if(m.jamT<=0){m.jamT=.5; const probe={st:{low:true}};
+      for(const f of m.floor){if(f.jam||f.held||f.vx||f.vy||pieceReachable(m,probe,f))continue; const c=nearFree(m,f,true); if(c) f.jam=c}}
+    for(const f of m.floor) if(f.jam){const dx=f.jam.x-f.x, dy=f.jam.y-f.y, d=Math.hypot(dx,dy); if(d<=REACH*.8||f.held){f.jam=null;continue} const k=Math.min(1,1.5*dt/d); f.x+=dx*k; f.y+=dy*k}
     // LEAVE: off the STARTING LINE toward your REEF during AUTO
     for(const r of m.robots){if(r.left)continue;
       const off=r.A==='B'?r.y>LINE+ROB_R:r.y<FL-LINE-ROB_R;
@@ -36606,7 +36651,7 @@ function screenPractice(prev){
    A random install ID (no name, email or device info) plus small events: app opened, robot created, match played,
    replay / video / share / guide used. Batched, sent to the BOTS Admin database, never shown to other players.
    Players can turn it off from the main menu; the queue is dropped when they do. */
-const APP_VERSION='4.33';
+const APP_VERSION='4.34';
 const TELE_KEY='bots_usage_v1';
 const uuid4=()=>{if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();const b=new Uint8Array(16);crypto.getRandomValues(b);b[6]=b[6]&15|64;b[8]=b[8]&63|128;
   const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`};
@@ -36922,6 +36967,13 @@ if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('messa
 /* ---------- what's new: shown once after BOTS updates ----------
    Notes ship with the app. App-wide notes show for everyone; season notes only for seasons this player can play. */
 const WHATS_NEW=[
+  {v:'4.34',app:['Tap a loose game piece and your robot goes and picks up that one (before, it only drove to the spot). If it can’t take it, it says why.',
+    'Defense works better in every season. A defender now sticks with one opponent instead of switching every few seconds, keeps blocking a robot that’s loading or scoring, and no longer wanders back and forth around big field structures.',
+    'Fixed: game pieces could get pushed off the edge of the field by structures against the wall, where no robot could reach them.'],
+    seasons:{2025:['ALGAE stuck against the BARGE, a wall or a corner rolls back out where robots can grab it, and robots now pick up ALGAE right up against a structure. The field no longer fills up with ALGAE nobody can take.',
+      'With GO FOR ALGAE, if your robot went for CORAL because no ALGAE was free, it switches back to ALGAE as soon as one is (unless it already picked up the CORAL).'],
+      2022:['Robots now grab a second CARGO when one is close by before they shoot, so they fire two at a time much more often. Expect higher scores from every alliance.','Empty-handed, a tap on a CARGO by the HUB now picks it up instead of saying there’s nothing to shoot.'],
+      2020:['Empty-handed, a tap on a POWER CELL by the PORT now picks it up instead of saying there’s nothing to shoot.']}},
   {v:'4.33',app:['New SCORE IN bar in more seasons: pick where your robot scores (2018, 2019, 2022, 2023, 2025, and 2024 as before). It only shows choices your robot can reach, falls back to any open spot when that one is full, and remembers your choice for the next match, along with GO FOR and MODE.',
     'Low targets are now faster to score when you choose them, and partners who reach higher leave the low targets to a low-scoring specialist. Picking on its own (AUTO), your robot chooses targets as before.'],
     seasons:{2023:['HYBRID is a floor placement now: quick, sure, and no lining up a CONE on a pole. The Hybrid Scorer can be upgraded to place faster still.','New FEED choice on SCORE IN: shuttle pieces to the front of your GRID for partners with a floor intake (the other alliance can’t take them). A robot with no open node left feeds by itself instead of waiting.'],
@@ -37128,15 +37180,15 @@ const SEASON_GUIDE={
     manual:'https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf',video:'https://www.youtube.com/watch?v=_fybREErgyM'},
   2025:{overview:'Score CORAL on your REEF (levels 1–4), clear ALGAE into the PROCESSOR or NET, and finish hanging from a CAGE on the BARGE.',
     scoring:['CORAL: L1 2 · L2 3 · L3 4 · L4 5 (more in AUTO)','ALGAE: PROCESSOR 6 · NET 4','LEAVE: 3','BARGE: PARK 2 · SHALLOW CAGE 6 · DEEP CAGE 12','RP: AUTO · CORAL (7 on each level) · BARGE (14 pts) — wins are worth 3'],
-    tips:['An elevator that reaches L4 is the biggest upgrade: 5 points a CORAL and it unlocks the best autos.','ALGAE on the REEF blocks levels — knock it off to open them up.','Two ALGAE in each PROCESSOR (co-op) drops the CORAL RP to three levels.','A deep climb is 12 points and nearly guarantees the BARGE RP with one partner.','Tap CORAL or ALGAE on the GO FOR bar to choose what your robot chases. When none of that piece is left, it grabs the other one instead of waiting.','SCORE IN picks the CORAL level (L1–L4) and where ALGAE goes (NET or PROC). L1 is a quick drop into the TROUGH, and the L1–L2 Arm places faster than a tall elevator: partners who reach higher leave L1 and L2 to you.'],
+    tips:['An elevator that reaches L4 is the biggest upgrade: 5 points a CORAL and it unlocks the best autos.','ALGAE on the REEF blocks levels — knock it off to open them up.','Two ALGAE in each PROCESSOR (co-op) drops the CORAL RP to three levels.','A deep climb is 12 points and nearly guarantees the BARGE RP with one partner.','Tap CORAL or ALGAE on the GO FOR bar to choose what your robot chases. When none of that piece is left, it grabs the other one, and switches back as soon as one is free.','Tap a loose ALGAE or CORAL on the field to send your robot after that one.','SCORE IN picks the CORAL level (L1–L4) and where ALGAE goes (NET or PROC). L1 is a quick drop into the TROUGH, and the L1–L2 Arm places faster than a tall elevator: partners who reach higher leave L1 and L2 to you.'],
     manual:'https://firstfrc.blob.core.windows.net/frc2025/Manual/2025GameManual.pdf',video:'https://youtu.be/YNyzrkLxAtA'},
   2024:{overview:'Shoot NOTES into the SPEAKER, bank them in the AMP to AMPLIFY the SPEAKER, then get ONSTAGE on the chains at the end.',
     scoring:['SPEAKER: 2 (5 in AUTO, 5 while AMPLIFIED)','AMP: 1 (2 in AUTO) — two banked NOTES amplify for 10 s','LEAVE: 2','STAGE: PARK 1 · ONSTAGE 3 · HARMONY +2 · SPOTLIT +1 · TRAP 5','RP: MELODY (18 notes, 15 with co-op) · ENSEMBLE (10 stage pts + 2 onstage)'],
-    tips:['Two NOTES in your AMP make AMPLIFY ready — its button blinks. Your partners hold their NOTES at the SPEAKER until you press it, then everyone fires 5-point shots for 10 seconds.','Use MODE to switch your robot any time: CYCLE loads and scores, FEED works your SOURCE and lobs NOTES into the corner by your SPEAKER for partners, CLEANUP sweeps loose NOTES off the floor (needs a floor intake). SCORE IN picks SPEAKER or AMP.','SPEAKER RUSH gives you 10 seconds of auto-aimed SPEAKER shots: longer range, under half the spin-up time and better accuracy. Pair it with AMPLIFY.','A floor intake is the first thing to buy — the SOURCE is a long drive away.','Longer-range shooters score from the PODIUM or WING without fighting at the SUBWOOFER.','Full-Court shooters are too tall to drive under the STAGE.','Amp scorers set up AMPLIFY; partners then score 5 per SPEAKER NOTE.','Two robots on the same chain earn HARMONY.'],
+    tips:['Two NOTES in your AMP make AMPLIFY ready — its button blinks. Your partners hold their NOTES at the SPEAKER until you press it, then everyone fires 5-point shots for 10 seconds.','Use MODE to switch your robot any time: CYCLE loads and scores, FEED works your SOURCE and lobs NOTES into the corner by your SPEAKER for partners, CLEANUP sweeps loose NOTES off the floor (needs a floor intake). SCORE IN picks SPEAKER or AMP.','SPEAKER RUSH gives you 10 seconds of auto-aimed SPEAKER shots: longer range, under half the spin-up time and better accuracy. Pair it with AMPLIFY.','A floor intake is the first thing to buy — the SOURCE is a long drive away.','Longer-range shooters score from the PODIUM or WING without fighting at the SUBWOOFER.','Full-Court shooters are too tall to drive under the STAGE.','Amp scorers set up AMPLIFY; partners then score 5 per SPEAKER NOTE.','Two robots on the same chain earn HARMONY.','Tap a loose NOTE to send your robot after it.'],
     manual:'https://firstfrc.blob.core.windows.net/frc2024/Manual/2024GameManual.pdf',video:'https://youtube.com/playlist?list=PLZT9pIgNOV6ai8nBeeLlC1PnDIhhVHV3k'},
   2023:{overview:'Place CONES and CUBES on your GRID to build LINKS, then dock and balance on the CHARGE STATION.',
     scoring:['GRID: bottom 2 · middle 3 · top 5 (+1 in AUTO)','LINK (3 in a row): 5','MOBILITY: 3','CHARGE STATION: AUTO docked 8 / engaged 12 · END GAME docked 6 / engaged 10 · PARK 2','RP: SUSTAINABILITY (5 links, 4 with co-op) · ACTIVATION (26 charge station pts)'],
-    tips:['Reaching the top row is the biggest scoring upgrade.','Fill rows in threes — every LINK is 5 bonus points.','Score 3 pieces in the center CO-OP grid with the other alliance to make SUSTAINABILITY easier.','Auto-balance makes ENGAGED far more reliable for everyone on the station.','Use GO FOR to pick cones or cubes when your grid needs a specific piece.','SCORE IN picks the HYBRID, MID or HIGH row (any open node when that row is full). The HYBRID row is on the floor: placing there is quick, sure and needs no lining up, and the Hybrid Scorer gets faster with upgrades. Partners who reach higher leave the HYBRID row to a hybrid robot.','FEED (on SCORE IN) shuttles pieces to the front of your GRID for partners with a floor intake. A robot with nothing left to score feeds by itself.'],
+    tips:['Reaching the top row is the biggest scoring upgrade.','Fill rows in threes — every LINK is 5 bonus points.','Score 3 pieces in the center CO-OP grid with the other alliance to make SUSTAINABILITY easier.','Auto-balance makes ENGAGED far more reliable for everyone on the station.','Use GO FOR to pick cones or cubes when your grid needs a specific piece, or tap a loose one on the field to send your robot after it.','SCORE IN picks the HYBRID, MID or HIGH row (any open node when that row is full). The HYBRID row is on the floor: placing there is quick, sure and needs no lining up, and the Hybrid Scorer gets faster with upgrades. Partners who reach higher leave the HYBRID row to a hybrid robot.','FEED (on SCORE IN) shuttles pieces to the front of your GRID for partners with a floor intake. A robot with nothing left to score feeds by itself.'],
     manual:'https://firstfrc.blob.core.windows.net/frc2023/Manual/2023FRCGameManual.pdf',video:'https://youtube.com/playlist?list=PLZT9pIgNOV6Z1KGc3k1GswZmKvrYbPlmU'},
   2022:{overview:'Shoot your alliance’s CARGO into the central HUB. Scored CARGO rolls back out onto the field, so it’s a race. Finish by climbing the HANGAR rungs.',
     scoring:['UPPER HUB: 2 (4 in AUTO) · LOWER HUB: 1 (2 in AUTO)','TAXI: 2','HANGAR: LOW 4 · MID 6 · HIGH 10 · TRAVERSAL 15','RP: CARGO BONUS (20 cargo, 18 with QUINTET) · HANGAR BONUS (16 pts)'],
@@ -37152,11 +37204,11 @@ const SEASON_GUIDE={
     manual:'https://firstfrc.blob.core.windows.net/frc2019/Manual/2019FRCGameSeasonManual.pdf',video:'https://youtu.be/Mew6G_og-PI'},
   2018:{overview:'Place POWER CUBES on SWITCHES and the SCALE to own them, scoring points every second. Feed the VAULT for POWER UPS and climb the SCALE to FACE THE BOSS.',
     scoring:['Ownership: 2 per second in AUTO, 1 per second in TELEOP','VAULT: 5 per cube — FORCE, BOOST and LEVITATE power-ups','AUTO RUN: 5','CLIMB 30 · PARK 5','RP: AUTO QUEST (3 auto runs + own switch) · FACE THE BOSS (3 climbs)'],
-    tips:['Your plate side changes every match — check the field lights.','A scale-height lift opens the most valuable target on the field.','One extra cube is enough to flip a plate; keep an eye on the count.','LEVITATE counts as a climb for FACE THE BOSS.','Use your Power Up boost when you’re about to lose a plate.','SCORE IN picks SWITCH, SCALE or VAULT. The Switch Arm places on the SWITCH and in the EXCHANGE faster than a tall lift (and faster still with upgrades); partners who reach the SCALE leave those to you.'],
+    tips:['Your plate side changes every match — check the field lights.','Tap a loose cube to send your robot after it.','A scale-height lift opens the most valuable target on the field.','One extra cube is enough to flip a plate; keep an eye on the count.','LEVITATE counts as a climb for FACE THE BOSS.','Use your Power Up boost when you’re about to lose a plate.','SCORE IN picks SWITCH, SCALE or VAULT. The Switch Arm places on the SWITCH and in the EXCHANGE faster than a tall lift (and faster still with upgrades); partners who reach the SCALE leave those to you.'],
     manual:'https://firstfrc.blob.core.windows.net/frc2018/Manual/2018FRCGameSeasonManual.pdf',video:'https://www.youtube.com/watch?v=HZbdwYiCY74'},
   2017:{overview:'Deliver GEARS to the AIRSHIP to start its ROTORS, shoot FUEL into the BOILER for kPa, and climb your rope to the TOUCHPAD before time runs out.',
     scoring:['ROTORS: 60 each in AUTO · 40 in TELEOP','BOILER high goal: 1 kPa per FUEL in AUTO, per 3 FUEL in TELEOP (kPa = points)','BASELINE: 5','TOUCHPAD climb: 50','RP: 40 kPa · all 4 ROTORS'],
-    tips:['Gears win matches in 2017 — a fast gear mechanism is the first upgrade.','The pilot needs a moment to lift each gear onto a rotor.','Rope climbs are worth 50: equal to a whole rotor.','High-goal shooters with big hoppers chase the 40 kPa RP.','Pilot Rush speeds up the airship crew for a burst of rotors.'],
+    tips:['Gears win matches in 2017 — a fast gear mechanism is the first upgrade.','The pilot needs a moment to lift each gear onto a rotor.','Rope climbs are worth 50: equal to a whole rotor.','High-goal shooters with big hoppers chase the 40 kPa RP.','Pilot Rush speeds up the airship crew for a burst of rotors.','Tap a loose GEAR or FUEL to send your robot after it.'],
     manual:'https://firstfrc.blob.core.windows.net/frc2017/Manual/2017FRCGameSeasonManual.pdf',video:'https://www.youtube.com/watch?v=EMiNmJW7enI'},
 };
 /* open a link outside the game (the Android app hands it to the browser / YouTube app) */
