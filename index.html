@@ -30639,6 +30639,7 @@ function crowdHold(m,r,wp,dt,skip){
   const G2=ROB_R*2+.3, o=m.robots.find(o=>o!==r&&o.A===r.A&&!(skip&&skip(o))&&o.path&&o.path.length&&crowdRank(m,o,r)&&Math.hypot(o.x-r.x,o.y-r.y)<G2+.8&&
     (Math.hypot(o.path[0].x-wp.x,o.path[0].y-wp.y)<G2||Math.hypot(o.x-wp.x,o.y-wp.y)<G2));
   if(!o){r.holdT=0;return false}
+  if(o.goal&&Math.hypot(o.goal.x-r.x,o.goal.y-r.y)<G2&&Math.hypot(wp.x-o.goal.x,wp.y-o.goal.y)>Math.hypot(r.x-o.goal.x,r.y-o.goal.y)){r.holdT=0;return false}   // we're leaving the spot it's headed for (e.g. we just loaded at that station): clear out instead of waiting
   r.holdT=(r.holdT||0)+dt; if(r.holdT>2.5){r.holdT=0;r.holdOff=2;return false}   // never wait forever
   return true}
 // the player's robot never switches itself into defense (only the DEFEND boost does that): when it has nothing to do,
@@ -31397,20 +31398,52 @@ class MatchDS{
       if(!inNow&&x>q[0]-e&&x<q[2]+e&&y>q[1]-e&&y<q[3]+e) return true}   // raised HAB: you can drive off it, not onto it
     return false;
   }
-  planPath(r,to){
-    const path=[], e=ROB_R+.5;
-    const hit=(a,b,q)=>{for(let k=1;k<=12;k++){const x=a.x+(b.x-a.x)*k/12,y=a.y+(b.y-a.y)*k/12;if(x>q[0]-e+.2&&x<q[2]+e-.2&&y>q[1]-e+.2&&y<q[3]+e-.2)return true}return false};
-    let cur={x:r.x,y:r.y};
-    for(const q of (this._rects||(this._rects=this.rects()))){
-      if(!hit(cur,to,q)) continue;
-      const cs=[[q[0]-e,q[1]-e],[q[2]+e,q[1]-e],[q[0]-e,q[3]+e],[q[2]+e,q[3]+e]].filter(c=>c[0]>ROB_R&&c[0]<FW-ROB_R).map(c=>({x:c[0],y:c[1]}));
-      cs.sort((a,b)=>(dist(cur,a)+dist(a,to))-(dist(cur,b)+dist(b,to)));
-      const c=cs[0]; if(c){path.push(c);cur=c;
-        if(hit(cur,to,q)){const c2=cs.find(z=>z!==c&&!hit(cur,z,q)&&!hit(z,to,q)); if(c2){path.push(c2);cur=c2}}}
-    }
-    path.push({x:to.x,y:to.y}); r.path=path;
+  /* path planning on a grid of the spots a robot can stand on: both CARGO SHIP halves, the ROCKETS, the walls and the raised
+     HABs (you can drive off yours at the start, never back onto one) all count. The old corner-hopping planner aimed robots
+     straight into HAB corners and through the far half of the ship, where they pushed until something gave. */
+  grid(r){
+    const on=['B','T'].find(A=>{const q=this.raised(A),e=ROB_R*.85;return r.x>q[0]-e&&r.x<q[2]+e&&r.y>q[1]-e&&r.y<q[3]+e})||'';
+    this._grids=this._grids||{}; if(this._grids[on]) return this._grids[on];
+    const g=.5, W=Math.ceil(FW/g), H=Math.ceil(FL/g), b=new Uint8Array(W*H), probe=on?{x:this.raised(on)[0]+1,y:this.raised(on)[1]+1}:{x:-9,y:-9};
+    const h=g/2;   // a cell counts as blocked if any corner is, so straight legs between free cells never clip a structure
+    for(let j=0;j<H;j++)for(let i=0;i<W;i++){const x=(i+.5)*g,y=(j+.5)*g; b[j*W+i]=[[0,0],[-h,-h],[h,-h],[-h,h],[h,h]].some(([dx,dy])=>this.blocked(probe,x+dx,y+dy))?1:0}
+    return this._grids[on]={g,W,H,b};
   }
-  setGoal(r,g){const ch=!r.goal||r.goal.type!==g.type||Math.abs(r.goal.x-g.x)+Math.abs(r.goal.y-g.y)>1;r.goal=g;if(ch)this.planPath(r,g)}
+  planPath(r,to){
+    const G0=this.grid(r), {g,W,H}=G0; let b=G0.b;
+    // a robot parked at a spot (loading, placing) is in the way too: plan around it unless it sits on our start or goal
+    const parked=this.robots.filter(o=>o!==r&&o.habLv<2&&o.lock>0&&dist(o,r)>ROB_R*2&&dist(o,to)>ROB_R*2);
+    if(parked.length){b=b.slice();const R2=ROB_R*2-.2;for(const o of parked)for(let j=Math.max(0,Math.floor((o.y-R2)/g));j<=Math.min(H-1,Math.floor((o.y+R2)/g));j++)for(let i=Math.max(0,Math.floor((o.x-R2)/g));i<=Math.min(W-1,Math.floor((o.x+R2)/g));i++)if(Math.hypot((i+.5)*g-o.x,(j+.5)*g-o.y)<R2)b[j*W+i]=1}
+    const cell=(x,y)=>[clamp(Math.floor(x/g),0,W-1),clamp(Math.floor(y/g),0,H-1)], free=(i,j)=>i>=0&&j>=0&&i<W&&j<H&&!b[j*W+i];
+    const nearestFree=(i,j)=>{if(free(i,j))return [i,j];for(let rad=1;rad<16;rad++){let best=null,bd=1e9;for(let di=-rad;di<=rad;di++)for(let dj=-rad;dj<=rad;dj++){if(Math.max(Math.abs(di),Math.abs(dj))!==rad)continue;const d=di*di+dj*dj;if(d<bd&&free(i+di,j+dj)){bd=d;best=[i+di,j+dj]}}if(best)return best}return [i,j]};
+    const [si,sj]=nearestFree(...cell(r.x,r.y)), [gi,gj]=nearestFree(...cell(to.x,to.y));
+    const los=(ax,ay,bx,by)=>{const d=Math.hypot(bx-ax,by-ay),n=Math.ceil(d/.25);for(let k=1;k<n;k++){const c=cell(ax+(bx-ax)*k/n,ay+(by-ay)*k/n);if(!free(c[0],c[1]))return false}return true};
+    const goal=!this.blocked(r,to.x,to.y)?{x:to.x,y:to.y}:{x:(gi+.5)*g,y:(gj+.5)*g};
+    if(to===r.goal&&(goal.x!==to.x||goal.y!==to.y)){to.x=goal.x;to.y=goal.y}   // a spot no robot can stand on (a piece against a structure): go to the closest one beside it
+    if(los(r.x,r.y,goal.x,goal.y)){r.path=[goal];return}
+    const N=W*H, gs=new Float32Array(N).fill(1e9), from=new Int32Array(N).fill(-1), closed=new Uint8Array(N), open=[];
+    const hfn=(i,j)=>Math.hypot(i-gi,j-gj), s0=sj*W+si, g0=gj*W+gi; gs[s0]=0; open.push([hfn(si,sj),s0]);
+    const push=(f,k)=>{open.push([f,k]);let i=open.length-1;while(i>0){const q=(i-1)>>1;if(open[q][0]<=open[i][0])break;[open[q],open[i]]=[open[i],open[q]];i=q}};
+    const pop=()=>{const top=open[0],last=open.pop();if(open.length){open[0]=last;let i=0;for(;;){const l=2*i+1,r2=l+1;let m=i;if(l<open.length&&open[l][0]<open[m][0])m=l;if(r2<open.length&&open[r2][0]<open[m][0])m=r2;if(m===i)break;[open[m],open[i]]=[open[i],open[m]];i=m}}return top};
+    let found=false, it=0;
+    while(open.length&&it++<12000){const cur=pop()[1]; if(closed[cur])continue; closed[cur]=1; if(cur===g0){found=true;break}
+      const ci=cur%W, cj=(cur/W)|0;
+      for(let di=-1;di<=1;di++)for(let dj=-1;dj<=1;dj++){if(!di&&!dj)continue;const ni=ci+di,nj=cj+dj;if(!free(ni,nj))continue;
+        if(di&&dj&&(!free(ci+di,cj)||!free(ci,cj+dj)))continue;
+        const nk=nj*W+ni, ng=gs[cur]+(di&&dj?1.414:1); if(ng<gs[nk]){gs[nk]=ng;from[nk]=cur;push(ng+hfn(ni,nj),nk)}}}
+    if(!found||g0===s0){r.path=[goal];return}
+    const pts=[]; for(let c=g0;c!==-1&&c!==s0;c=from[c]) pts.push({x:(c%W+.5)*g,y:(((c/W)|0)+.5)*g}); pts.reverse(); pts[pts.length-1]=goal;
+    const out=[]; let ax=r.x, ay=r.y, k=0;   // string-pull the cell path into a few straight legs
+    while(k<pts.length){let far=k;for(let m=pts.length-1;m>k;m--)if(los(ax,ay,pts[m].x,pts[m].y)){far=m;break} out.push(pts[far]); ax=pts[far].x; ay=pts[far].y; k=far+1}
+    r.path=out.length?out:[goal];
+  }
+  /* can a robot get its intake on this loose piece? (a free spot within reach of it) */
+  pieceReachable(r,f){if(!this.blocked(r,f.x,f.y))return true;const {g,W,H,b}=this.grid(r),i0=clamp(Math.floor(f.x/g),0,W-1),j0=clamp(Math.floor(f.y/g),0,H-1);
+    for(let rad=1;rad<=4;rad++)for(let di=-rad;di<=rad;di++)for(let dj=-rad;dj<=rad;dj++){if(Math.max(Math.abs(di),Math.abs(dj))!==rad)continue;const i=i0+di,j=j0+dj;
+      if(i>=0&&j>=0&&i<W&&j<H&&!b[j*W+i]&&Math.hypot((i+.5)*g-f.x,(j+.5)*g-f.y)<1.5)return true}
+    return false}
+  // also replan when the robot was pushed off the end of its path (it used to sit there with a goal and nowhere to drive)
+  setGoal(r,g){const ch=!r.goal||r.goal.type!==g.type||Math.abs(r.goal.x-g.x)+Math.abs(r.goal.y-g.y)>1||(!r.path.length&&dist(r,g)>.9);r.goal=g;if(ch)this.planPath(r,g)}
   travel(r,p){return dist(r,p)*1.2/r.st.speed+.4}
   /* ----- scoring targets ----- */
   targets(r,piece){
@@ -31435,6 +31468,9 @@ class MatchDS{
   bestTarget(r,piece,filter){
     let list=this.targets(r,piece); if(filter) list=list.filter(filter); if(!list.length) return null;
     if(list.some(t=>!this.avoiding(r,t.spot))) list=list.filter(t=>!this.avoiding(r,t.spot));
+    // two robots can't both fit at spots closer than a robot-width: skip spots right next to where a partner is placing (or about to)
+    const near=t=>this.robots.some(o=>o!==r&&o.A===r.A&&o.habLv===0&&(o.lock>0&&o.lockKind==='place'&&dist(o,t.spot)<ROB_R*2||o.task&&o.task.type==='place'&&o.task.target&&o.task.target.key!==t.key&&dist(o.task.target.spot,t.spot)<ROB_R*2));
+    if(list.some(t=>!near(t))) list=list.filter(t=>!near(t));
     const A=r.A, rocketFocus=r.rr>0||r.st.reach>=2;
     let best=null,bs=1e9;
     const plan=this.planOf(r);
@@ -31451,11 +31487,13 @@ class MatchDS{
   }
   source(r,piece){
     const A=r.A, cands=[];
-    for(const s of DS.stations){const p=M(A,s[0],s[1]);cands.push({kind:'station',spot:p,cost:this.travel(r,p)+(piece==='hatch'?r.st.hatchLoad:r.st.cargoLoad)})}
+    for(const s of DS.stations){const p=M(A,s[0],s[1]);let wait=0;   // a partner loading there (or getting there first) means waiting for it: maybe the other station is quicker
+      for(const o of this.robots)if(o!==r&&o.A===A&&o.habLv===0&&(o.lock>0&&o.lockKind==='load'&&dist(o,p)<1.5||o.task&&o.task.type==='get'&&o.task.src&&o.task.src.kind==='station'&&dist(o.task.src.spot,p)<.5&&dist(o,p)<dist(r,p)))wait+=(o.loadPiece==='cargo'||o.task&&o.task.piece==='cargo'?o.st.cargoLoad:o.st.hatchLoad)+1.8;
+      cands.push({kind:'station',spot:p,cost:this.travel(r,p)+(piece==='hatch'?r.st.hatchLoad:r.st.cargoLoad)+wait,wait})}
     const canFloor=piece==='hatch'?r.st.hatchFloor:r.st.cargoFloor;
-    if(canFloor){for(const f of this.floor){if(f.k!==piece||f.claim&&f.claim!==r)continue;const c=this.travel(r,f)+.4;if(c<20)cands.push({kind:'floor',f,spot:{x:f.x,y:f.y},cost:c})}}
+    if(canFloor){for(const f of this.floor){if(f.k!==piece||f.claim&&f.claim!==r||!this.pieceReachable(r,f))continue;const c=this.travel(r,f)+.4;if(c<20)cands.push({kind:'floor',f,spot:{x:f.x,y:f.y},cost:c})}}
     for(const c of cands){if(this.avoiding(r,c.spot))c.cost+=30;
-      for(const o of this.robots)if(o!==r&&o.A===A&&o.habLv<2&&o.goal&&o.goal.type!=='wait'&&Math.hypot(o.goal.x-c.spot.x,o.goal.y-c.spot.y)<ROB_R*2)c.cost+=c.kind==='floor'?4:2.5}   // a partner is already headed right there
+      if(!c.wait)for(const o of this.robots)if(o!==r&&o.A===A&&o.habLv<2&&o.goal&&o.goal.type!=='wait'&&Math.hypot(o.goal.x-c.spot.x,o.goal.y-c.spot.y)<ROB_R*2)c.cost+=c.kind==='floor'?4:2.5}   // a partner is already headed right there
     cands.sort((a,b)=>a.cost-b.cost); return cands[0];
   }
   release(r){if(r.task&&r.task.target)this.claims.delete(r.task.target.key);if(r.task&&r.task.src&&r.task.src.f)r.task.src.f.claim=null;r.task=null}
@@ -31476,6 +31514,16 @@ class MatchDS{
     }
     if(r.task&&r.task.type==='climb'){this.setGoal(r,{type:'climb',x:r.task.spot.x,y:r.task.spot.y});return}
     if(ph.k==='auto'&&r.autoPlan&&this.autoThink(r)) return;
+    // nothing left this robot can score (its levels are full): don't just sit there. In the END GAME go climb now;
+    // before that AI robots play defense and the player gets a hint (only the DEFEND button puts the player's robot on defense)
+    if(ph.k!=='auto'&&r.habLv===0&&!r.manual&&!(r.task&&r.task.forced)&&r.def<=0){
+      const nothing=r.held?!this.targets(r,r.held).length:!(this.targets(r,'hatch').length||this.targets(r,'cargo').length);
+      if(nothing){
+        const spot=ph.k==='end'&&this.climbSpot(r);
+        if(spot){this.release(r);r.task={type:'climb',spot};this.setGoal(r,{type:'climb',x:spot.x,y:spot.y});return}
+        if(r.isPlayer) idleHint(this,r,'NOTHING LEFT TO SCORE · TAP DEFEND?'); else if(!r.held&&ph.k==='tele') r.def=8;
+      }
+    }
     // defense
     const plan=this.planOf(r);
     if(r.def>0||(plan==='defense'&&ph.k!=='auto')||(!r.strat&&r.aiDef&&ph.k==='tele'&&!r.held&&Math.random()<.02)){
@@ -31511,7 +31559,8 @@ class MatchDS{
       if(!piece){this.setGoal(r,{type:'wait',...crowdWait(this,r,M(A,13.5,40))});return}
       const src=this.source(r,piece); this.release(r); r.task={type:'get',piece,src}; if(src.f)src.f.claim=r;
     }
-    const sp=r.task.src.spot; this.setGoal(r,{type:'get',x:sp.x,y:sp.y});
+    const sp=r.task.src.spot, pf=r.task.src.f; if(pf&&Math.hypot(pf.x-sp.x,pf.y-sp.y)>2){sp.x=pf.x;sp.y=pf.y}   // the CARGO rolled away: follow it
+    this.setGoal(r,{type:'get',x:sp.x,y:sp.y});
   }
   hasEdge(A){return this.robots.some(o=>o.A===A&&o.st.edge&&(o.habLv===0||o.habLv===3))}
   l3Slot(r){const q=this.l3[r.A];if(q.mode!=='edge')return 13.5;q.used=q.used||[];   // the edge climber takes the edge, partners fill in beside it
@@ -31530,7 +31579,13 @@ class MatchDS{
       return {...M(A,x,48.8),lv:3,key:'L3',l3:true,up:M(A,x,52.3)}}
     // level 2 first; step climbers may continue to level 3 afterwards
     if(st.climb>=2){for(const s of DS.climbSpots){if(s.lv!==2||used.has('c'+s.x))continue;return {...M(A,s.x,s.y),lv:2,key:'c'+s.x,up:M(A,s.up[0],s.up[1])}}}
-    for(const p of DS.parkSpots){if(used.has('p'+p[0]))continue;return {...M(A,p[0],p[1]),lv:1,key:'p'+p[0]}}
+    // PARK on level 1 clear of the lanes partners climb from (the old center park spot sat right on the level 3 lane)
+    const res=[]; for(const o of this.robots){if(o===r||o.A!==A||o.habLv>1||o.st.climb<2)continue;
+      if(o.task&&o.task.type==='climb'&&o.task.spot&&o.task.spot.lv>=2){res.push(M(A,o.task.spot.x,o.task.spot.y).x);continue}
+      if(o.st.climb>=3) res.push(this.l3Lanes&&this.l3Lanes[A].get(o)||13.5); else res.push(8.25,18.75)}
+    const busy=this.robots.filter(o=>o!==r&&o.A===A&&o.task&&o.task.type==='climb'&&o.task.spot&&o.task.spot.lv===1).map(o=>o.task.spot.key);
+    for(const x of [13.5,10.6,16.4,7.9,19.1]){const key='p'+x;if(used.has(key)||busy.includes(key)||res.some(v=>Math.abs(v-x)<2.9))continue;return {...M(A,x,48.2),lv:1,key}}
+    for(const x of [7.9,19.1,10.6,16.4]){const key='p'+x;if(used.has(key)||busy.includes(key))continue;return {...M(A,x,47.9),lv:1,key}}
     return null;
   }
   autoThink(r){
@@ -31564,10 +31619,11 @@ class MatchDS{
   /* ----- actions ----- */
   arrive(r){
     const task=r.task; if(!task||!r.goal) return;
-    if(dist(r,r.goal)>(task.type==='get'&&task.src.kind==='floor'?1.9:.6)) return;
+    const wedged=task.type==='get'&&task.src.kind==='floor'&&task.src.f&&dist(r.goal,task.src.f)>.5;   // the goal is the free spot beside a piece against a structure: get right there
+    if(dist(r,r.goal)>(task.type==='get'&&task.src.kind==='floor'&&!wedged?1.9:.6)) return;
     const fast=(r.od>0?.6:1)*(this.rush[r.A]>0?.25:1);
     if(task.type==='get'){
-      if(task.src.kind==='floor'){const i=this.floor.indexOf(task.src.f);if(i<0||dist(r,task.src.f)>2.2){this.release(r);r.goal=null;return}this.floor.splice(i,1)}
+      if(task.src.kind==='floor'){const i=this.floor.indexOf(task.src.f);if(i<0||dist(r,task.src.f)>2.4){this.release(r);r.goal=null;return}this.floor.splice(i,1)}
       r.lock=((task.piece==='hatch'?r.st.hatchLoad:r.st.cargoLoad)+1.8)*(task.src.kind==='station'?fast:(r.od>0?.6:1))*(r.autoPlan&&this.t<15?AUTO_F:1); r.lockKind='load'; r.loadPiece=task.piece;
     } else if(task.type==='place'){
       const tg=task.target, base=r.held==='hatch'?r.st.hatchPlace:r.st.cargoPlace;
@@ -31634,9 +31690,17 @@ class MatchDS{
       if(f.x<.4){f.x=.4;f.vx=Math.abs(f.vx)*.5} if(f.x>FW-.4){f.x=FW-.4;f.vx=-Math.abs(f.vx)*.5}
       if(f.y<.4){f.y=.4;f.vy=Math.abs(f.vy)*.5} if(f.y>FL-.4){f.y=FL-.4;f.vy=-Math.abs(f.vy)*.5}
       for(const q of rects){ if(f.x>q[0]-.35&&f.x<q[2]+.35&&f.y>q[1]-.35&&f.y<q[3]+.35){
-        const dl=f.x-(q[0]-.35),dr=(q[2]+.35)-f.x,du=f.y-(q[1]-.35),dd=(q[3]+.35)-f.y,m=Math.min(dl,dr,du,dd);
-        if(m===dl){f.x=q[0]-.35;f.vx=-Math.abs(f.vx)*.5}else if(m===dr){f.x=q[2]+.35;f.vx=Math.abs(f.vx)*.5}else if(m===du){f.y=q[1]-.35;f.vy=-Math.abs(f.vy)*.5}else{f.y=q[3]+.35;f.vy=Math.abs(f.vy)*.5}}}
+        // out the nearest side that is still on the field (ROCKETS and the HABs sit against the walls; cargo used to pop out past them)
+        const ex=[[f.x-(q[0]-.35),'l'],[(q[2]+.35)-f.x,'r'],[f.y-(q[1]-.35),'u'],[(q[3]+.35)-f.y,'d']].filter(([,k])=>k==='l'?q[0]-.35>=.4:k==='r'?q[2]+.35<=FW-.4:k==='u'?q[1]-.35>=.4:q[3]+.35<=FL-.4).sort((a,b)=>a[0]-b[0]);
+        const k=ex.length?ex[0][1]:null;
+        if(k==='l'){f.x=q[0]-.35;f.vx=-Math.abs(f.vx)*.5}else if(k==='r'){f.x=q[2]+.35;f.vx=Math.abs(f.vx)*.5}else if(k==='u'){f.y=q[1]-.35;f.vy=-Math.abs(f.vy)*.5}else if(k==='d'){f.y=q[3]+.35;f.vy=Math.abs(f.vy)*.5}}}
     }
+    this.jamT=(this.jamT||0)-dt;
+    if(this.jamT<=0){this.jamT=.5; const probe={x:-9,y:-9};
+      for(const f of this.floor){if(f.k!=='cargo'||f.jam||f.vx||f.vy||this.pieceReachable(probe,f))continue;
+        const {g,W,H,b}=this.grid(probe); let best=null,bd=1e9; for(let j=0;j<H;j++)for(let i=0;i<W;i++){if(b[j*W+i])continue;const x=(i+.5)*g,y=(j+.5)*g,d=Math.hypot(x-f.x,y-f.y);if(d<bd){bd=d;best={x,y}}}
+        if(best) f.jam=best}}
+    for(const f of this.floor) if(f.jam){const dx=f.jam.x-f.x,dy=f.jam.y-f.y,d=Math.hypot(dx,dy); if(d<=1.1){f.jam=null;continue} const k=Math.min(1,1.5*dt/d); f.x+=dx*k; f.y+=dy*k}   // rolls out to where a robot can reach it
   }
   /* drop the held piece on the field (cargo rolls away, hatches fall flat) */
   eject(r,label,from){
@@ -31686,9 +31750,17 @@ class MatchDS{
         r.goal=null; r.path=[]; this.setGoal(r,{type:'place',x:tg.spot.x,y:tg.spot.y}); r.think=.3;
         return {x:tg.spot.x,y:tg.spot.y,msg:hit.warn||(tg.fail?'No hatch on that bay — the cargo will fall out':null)}}
     }
+    // a tap on a loose HATCH or CARGO: go pick that one up (or drive there and say why not)
+    let why=null; const f=this.floor.filter(q=>q.x>0&&q.y>0&&q.x<FW&&q.y<FL&&Math.hypot(q.x-x,q.y-y)<2.4).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];
+    if(f){const nm=f.k==='hatch'?'HATCH PANEL':'CARGO', canF=f.k==='hatch'?r.st.hatchFloor:r.st.cargoFloor;
+      if(r.held) why=`Place your ${r.held==='hatch'?'HATCH PANEL':'CARGO'} first`;
+      else if(!canF) why=`Your robot can’t pick a ${nm} up off the floor`;
+      else{for(const o of this.robots) if(o!==r&&o.task&&o.task.src&&o.task.src.f===f) this.release(o);
+        this.release(r); r.manual=null; r.task={type:'get',piece:f.k,src:{kind:'floor',f,spot:{x:f.x,y:f.y}},forced:true}; f.claim=r;
+        r.goal=null; r.path=[]; this.setGoal(r,{type:'get',x:f.x,y:f.y}); r.think=.3; return {x:f.x,y:f.y}}}
     x=clamp(x,ROB_R+.05,FW-ROB_R-.05); y=clamp(y,ROB_R+.05,FL-ROB_R-.05);
     if(this.blocked(r,x,y)){let best=null;for(let rad=.4;rad<6&&!best;rad+=.4)for(let k=0;k<16;k++){const a=k/16*6.283,px=x+Math.cos(a)*rad,py=y+Math.sin(a)*rad;if(!this.blocked(r,px,py)){best={x:px,y:py};break}} if(!best)return null;x=best.x;y=best.y}
-    this.release(r); r.manual={x,y,expires:this.t+10}; r.goal=null; r.path=[]; r.think=0; return {x,y};
+    this.release(r); r.manual={x,y,expires:this.t+10}; r.goal=null; r.path=[]; r.think=0; return {x,y,msg:why};
   }
   /* ----- simulation ----- */
   step(dt){
@@ -31739,7 +31811,9 @@ class MatchDS{
       // a partner with priority wants the same place: let it have it and pick something else for a few seconds
       if(!scripted&&!r.manual&&r.unstick>=2&&r.task&&r.task.type!=='climb'&&!r.task.forced&&crowdContested(this,r,nb)){
         r.avoid={x:r.goal.x,y:r.goal.y,until:this.t+5};this.release(r);r.goal=null;r.path=[];r.think=0;r.unstick=0;return}
-      r.path.unshift(crowdSidestep(this,r,nb,wp)||{x:clamp(r.x+rnd(-3,3),1.6,25.4),y:clamp(r.y+rnd(-3,3),1.6,52.4)})}
+      let sd=crowdSidestep(this,r,nb,wp);
+      for(let k=0;k<8&&!sd;k++){const a=rnd(0,6.283),d=rnd(1.5,3.2),p={x:r.x+Math.cos(a)*d,y:r.y+Math.sin(a)*d};if(!this.blocked(r,p.x,p.y))sd=p}   // back off to a spot it can actually drive to
+      if(sd) r.path.unshift(sd); else if(r.goal) this.planPath(r,r.goal)}
   }
   collide(dt){
     const R=this.robots;
@@ -36651,7 +36725,7 @@ function screenPractice(prev){
    A random install ID (no name, email or device info) plus small events: app opened, robot created, match played,
    replay / video / share / guide used. Batched, sent to the BOTS Admin database, never shown to other players.
    Players can turn it off from the main menu; the queue is dropped when they do. */
-const APP_VERSION='4.34';
+const APP_VERSION='4.35';
 const TELE_KEY='bots_usage_v1';
 const uuid4=()=>{if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();const b=new Uint8Array(16);crypto.getRandomValues(b);b[6]=b[6]&15|64;b[8]=b[8]&63|128;
   const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`};
@@ -36967,6 +37041,12 @@ if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('messa
 /* ---------- what's new: shown once after BOTS updates ----------
    Notes ship with the app. App-wide notes show for everyone; season notes only for seasons this player can play. */
 const WHATS_NEW=[
+  {v:'4.35',seasons:{2019:['Robots drive much smarter. They plan their way around both halves of the CARGO SHIP, the ROCKETS and the raised HAB instead of pushing into HAB corners or stopping on the wrong side of the ship, and they steer around a robot that’s parked loading or placing.',
+    'Partners stop getting tangled: a robot that just loaded backs out for the next one, robots pick the other loading station when one is busy, and two robots no longer try to squeeze onto neighbouring spots on the same ROCKET face.',
+    'A robot with nothing left to score no longer sits still: in the END GAME it goes to climb right away, and before that AI robots play defense (your robot shows a hint; tap DEFEND if you want it).',
+    'CARGO stuck against a wall, a ROCKET or the HAB rolls back out where robots can reach it, and robots grab pieces right up against a structure.',
+    'Tap a loose HATCH PANEL or CARGO to send your robot after that one.',
+    'Matches play out more like the real game now: upgrades matter more, and alliances score about 10% more.']}},
   {v:'4.34',app:['Tap a loose game piece and your robot goes and picks up that one (before, it only drove to the spot). If it can’t take it, it says why.',
     'Defense works better in every season. A defender now sticks with one opponent instead of switching every few seconds, keeps blocking a robot that’s loading or scoring, and no longer wanders back and forth around big field structures.',
     'Fixed: game pieces could get pushed off the edge of the field by structures against the wall, where no robot could reach them.'],
@@ -37200,7 +37280,7 @@ const SEASON_GUIDE={
     manual:'https://firstfrc.blob.core.windows.net/frc2020/Manual/2020FRCGameSeasonManual.pdf',video:'https://www.youtube.com/watch?v=gmiYWTmFRVE'},
   2019:{overview:'Place HATCH PANELS and CARGO on the CARGO SHIP and ROCKETS, then climb the HAB. During SANDSTORM drivers can’t see the field.',
     scoring:['HATCH PANEL: 2 · CARGO: 3 (needs a hatch in front of it)','SANDSTORM bonus: 3 from HAB level 1, 6 from level 2','HAB CLIMB: level 1 3 · level 2 6 · level 3 12','RP: COMPLETE ROCKET · HAB DOCKING (15 pts)'],
-    tips:['Rockets need both hatch panels on a level before CARGO stays in.','An elevator reaching level 3 is needed to complete a ROCKET alone.','Agree on autos and strategies before the match; weaker partners may abandon the plan.','Use the HATCH / CARGO toggle and tap a bay or rocket to place what you hold.','An edge L3 climber leaves room for both partners on level 3.','SCORE IN sends your robot to the CARGO SHIP or a ROCKET level; it takes any open spot when that one is full.'],
+    tips:['Rockets need both hatch panels on a level before CARGO stays in.','An elevator reaching level 3 is needed to complete a ROCKET alone.','Agree on autos and strategies before the match; weaker partners may abandon the plan.','Use the HATCH / CARGO toggle and tap a bay or rocket to place what you hold.','An edge L3 climber leaves room for both partners on level 3.','Tap a loose HATCH PANEL or CARGO to send your robot after it.','SCORE IN sends your robot to the CARGO SHIP or a ROCKET level; it takes any open spot when that one is full.'],
     manual:'https://firstfrc.blob.core.windows.net/frc2019/Manual/2019FRCGameSeasonManual.pdf',video:'https://youtu.be/Mew6G_og-PI'},
   2018:{overview:'Place POWER CUBES on SWITCHES and the SCALE to own them, scoring points every second. Feed the VAULT for POWER UPS and climb the SCALE to FACE THE BOSS.',
     scoring:['Ownership: 2 per second in AUTO, 1 per second in TELEOP','VAULT: 5 per cube — FORCE, BOOST and LEVITATE power-ups','AUTO RUN: 5','CLIMB 30 · PARK 5','RP: AUTO QUEST (3 auto runs + own switch) · FACE THE BOSS (3 climbs)'],
