@@ -151,7 +151,7 @@ table.bd td:nth-child(2),table.bd td:nth-child(3){text-align:right;font-family:v
 .seasons{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .season{min-width:0;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--panel)}
 .season.on{border-color:var(--fuel)}
-.season .y{font-family:var(--disp);font-weight:700;font-size:16px}
+.season .y{font-family:var(--disp);font-weight:700;font-size:16px}.season .y.yl{font-size:13.5px;white-space:nowrap}
 .season{padding:8px 6px;text-align:left;display:flex;flex-direction:column;justify-content:flex-start;gap:2px}.season .disp{font-size:13px;overflow-wrap:anywhere}.season .muted{font-size:10.5px!important;line-height:1.25}
 .title-hero{padding:34px 16px 10px;text-align:center}
 .title-hero h1{font-size:44px;line-height:.95}
@@ -195,7 +195,7 @@ h3.sect{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--
 .teamcard .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .chips2{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
 .seasonchip{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;padding:8px 10px;min-height:0;border:1px solid var(--line);border-radius:10px;background:var(--bg);text-transform:none;letter-spacing:0}
-.seasonchip .sy{font-family:var(--disp);font-weight:700;font-size:16px;color:var(--text)}
+.seasonchip .sy{font-family:var(--disp);font-weight:700;font-size:16px;color:var(--text)}.seasonchip .sy.syl{font-size:13px;white-space:nowrap}
 .seasonchip .sn{font-family:var(--disp);font-weight:700;font-size:11px;color:var(--fuel);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .seasonchip .ss{font-family:var(--body);font-weight:500;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .seasonchip.cur{border-color:var(--fuel)}
@@ -205,7 +205,7 @@ h3.sect{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--
 .newtag{display:inline-block;font:700 9px var(--disp);letter-spacing:.08em;color:#111;background:var(--fuel);border-radius:4px;padding:1px 5px}
 .seasoncards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .seasoncard{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:12px 14px;min-height:0;border:1px solid var(--line);border-radius:14px;background:var(--panel);text-transform:none;letter-spacing:0}
-.seasoncard .sy{font:700 22px var(--disp);color:var(--text)}
+.seasoncard .sy{font:700 22px var(--disp);color:var(--text)}.seasoncard .sy.syl{font-size:20px;white-space:nowrap}
 .seasoncard .sn{font:700 13px var(--disp);color:var(--fuel);text-transform:uppercase;letter-spacing:.04em}
 .seasoncard .ss{font:500 12px var(--body);color:var(--muted);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .seasoncard .sgo{margin-top:6px;font:700 13px var(--disp);color:var(--text);letter-spacing:.04em}
@@ -30369,6 +30369,10 @@ const SEASONS={
 };
 const FUTURE_SEASONS=[{year:2027,name:'Revealed Jan 2027'}];
 const SEASON_ORDER=[];   // playable seasons, newest first (filled once every season file has loaded)
+/* what players see where a year normally goes: the mock season is stored as 2099 but shown as "2539 MOCK";
+   teamsYear is the year of the Statbotics team list a season uses */
+const seasonLabel=y=>{const S=SEASONS[y];return S&&S.label||String(y)};
+const teamsYear=y=>{const S=SEASONS[y];return S&&S.teamsYear||y};
 const curYear=()=>SAVE&&SAVE.season||2026;
 const leagueOf=(tr,p)=>{let i=0;leagues(p).forEach((l,k)=>{if(tr>=l.min)i=k});return i};
 const TEAM_COLORS=['#3E8BFF','#E5484D','#F5C518','#3DD68C','#B07CFF','#FF8A3D','#FF5FA2','#E8ECF1','#2DD4D4'];
@@ -32496,6 +32500,9 @@ function genDrawPiece(ctx,k,x,y,S,pc,scale=1){
     case 'ring': ctx.strokeStyle=pc.col;ctx.lineWidth=Math.max(1.2,r*.55);ctx.beginPath();ctx.arc(x,y,r*.75,0,7);ctx.stroke(); break;
     case 'gear': ctx.beginPath();for(let i=0;i<16;i++){const a=i/16*6.283,rr=i%2?r*.75:r;ctx.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}ctx.closePath();ctx.fill();ctx.fillStyle='#262C35';ctx.beginPath();ctx.arc(x,y,r*.3,0,7);ctx.fill(); break;
     case 'tube': ctx.save();ctx.translate(x,y);ctx.rotate(.6);ctx.fillRect(-r*1.4,-r*.5,r*2.8,r);ctx.restore(); break;
+    case 'sapling': ctx.save();ctx.translate(x,y);ctx.rotate(.6);ctx.fillStyle='#8A5A2B';ctx.fillRect(-r*1.1,-r*.2,r*2.2,r*.4);ctx.beginPath();ctx.arc(-r*1.05,0,r*.48,0,7);ctx.fill();
+      ctx.fillStyle=pc.col;ctx.beginPath();ctx.arc(r*1.05,0,r*.62,0,7);ctx.fill();ctx.restore(); break;   // ROOT BALL, TRUNK, LEAF CROWN
+    case 'egg': ctx.beginPath();ctx.ellipse(x,y,r*1.15,r*.85,.5,0,7);ctx.fill();ctx.strokeStyle='rgba(0,0,0,.35)';ctx.lineWidth=1;ctx.stroke(); break;
     default: ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
   }
 }
@@ -35625,6 +35632,529 @@ defineSeason(Y,{
 });
 })();
 
+/* =====================================================================
+   BIOBLOOM — Team 2539 Krypton Cougars' 2027 mock kickoff game (a FIRST CANOPY mock, not an official FRC game)
+   Stored under season key 2099 and shown everywhere as "2539 MOCK" (keeps 2027 free for the real game).
+   Two shared hexagonal GROVES. At the start of AUTO each GROVE lights 3 FACES red and 3 blue (one of 20 patterns);
+   an alliance scores only on FACES of its own color, on BOTH GROVES.
+   SAPLINGS: FOREST FLOOR trough 2 (3 in AUTO) · UNDERSTORY 3 (4) · CANOPY 4 (6) · EMERGENT 6 (8). NEST on a BRANCH 5 (6).
+   HABITAT (end of match): a FACE with an UNDERSTORY, a CANOPY, the EMERGENT SAPLING and a NEST = 5, or 10 on the GROVE
+   where the alliance SET its KEYSTONE (released in ENDGAME, SET in a CROWN = 10).
+   ENDGAME: three CHAINS over the SKYWALK. Pull your END down first to LOCK the CHAIN and climb from the low HANDLE;
+   the opponent can only climb by reaching the 74 in HANDLE. CLIMB 15 · CHAIN TOUCH 3. LEAVE 3.
+   RP: win 3 · tie 1 · SPROUT (all leave + 3 PLANTED in AUTO) · BIODIVERSITY (4 HABITATS, -1 with COOPERTITION)
+   · TREETOP (2 CHAIN TOUCHES incl. 1 CLIMB). Thresholds rise at district championships and the championship.
+   Geometry from alliance B's view (its wall is y = 54), point-mirrored for T.
+   ===================================================================== */
+(()=>{
+const Y=2099;
+const GC={x:13.5,y:39.33};                       // GROVE center, 176 in from the wall
+const APO=2.67, HEXR=3.08, FACE_D=4.45;          // apothem (64 in across flats), circumradius, robot distance when scoring
+const LINE=31.5;                                 // ROBOT STARTING LINE, 270 in from the wall
+const MEADOW=[0,22.37,27,31.63];                 // between the two starting lines (absolute)
+const CH_X=[6.62,13.24,19.86], END_Y=31.25;      // CHAINS (from the left guardrail) and where a robot grabs its END
+const SEEDS=[[6,47],[13.24,47],[20.5,47]];       // SEED MARKS, 84 in from the wall
+const NESTS_X=[6.83,10.17,13.5,16.83,20.17], NESTS_Y=[25,29];   // NEST MARKS (absolute): 2 NESTS each
+const NURSE=[[2.9,51.1],[24.1,51.1]];            // loading spots in front of the two NURSERY CHUTES
+const LAYER=['','FOREST FLOOR','UNDERSTORY','CANOPY','EMERGENT','CROWN'], LSH=['','F','U','C','E','K'];
+const PTS={tele:[0,2,3,4,6],auto:[0,3,4,6,8]};
+const ang=k=>Math.PI/2+k*Math.PI/3;              // FACE A (k=0) faces the nearest wall; B–F clockwise from above
+const faceP=(k,d)=>[GC.x+Math.cos(ang(k))*d,GC.y+Math.sin(ang(k))*d];
+const THR={reg:{sprout:3,bio:4,touch:2,climb:1},dcmp:{sprout:4,bio:5,touch:3,climb:1},cmp:{sprout:5,bio:6,touch:3,climb:2}};
+const evThr=()=>{let nm=null;try{const L=leagues(SAVE);nm=L[leagueOf(SAVE.trophies||0,SAVE)].name}catch(e){}
+  return !nm?THR.reg:/District Championship/.test(nm)?THR.dcmp:/Championship|Einstein/.test(nm)?THR.cmp:THR.reg};
+
+const parts={
+  drive:GEN_DRIVES({kit:6.5,mec:8,wcd:10,swerve:12.5,swerveDesc:'Slides between GROVE FACES and races to the SKYWALK. The pick for a field with no safe zone.'}),
+  intake:[
+    {id:'chute',name:'Chute Catcher',cost:0,wt:4,floor:false,load:3.3,desc:'No floor pickup. Catches SAPLINGS straight out of the NURSERY CHUTE.',main:'load'},
+    {id:'ground',name:'Ground Grabber',cost:450,wt:8,floor:true,load:2.8,desc:'Grips a SAPLING by its TRUNK off the carpet (SEED MARKS, drops) and still catches chute feeds.',main:'load'},
+    {id:'rootfirst',name:'Root-First Intake',cost:950,wt:11,floor:true,load:1.9,desc:'Over-the-bumper rollers that flip any SAPLING ROOT BALL first. Fast off the floor and the chute.',main:'load'},
+  ],
+  arm:[
+    {id:'pivot',name:'Pivot Arm',cost:0,wt:6,reach:2,place:2,lift:.45,acc:.88,desc:'Short and quick. Reaches the FOREST FLOOR and the UNDERSTORY PLANTERS (28 in).',main:'place'},
+    {id:'elev2',name:'Two-Stage Elevator',cost:600,wt:13,reach:3,place:2.7,lift:.5,acc:.88,desc:'Reaches the CANOPY PLANTERS (42 in): 4 a SAPLING, 6 in AUTO.',main:'place'},
+    {id:'elev3',name:'Emergent Elevator',cost:1100,wt:18,reach:4,place:2.5,lift:.48,acc:.88,desc:'Reaches the EMERGENT PLANTER (56 in): 6 a SAPLING, 8 in AUTO, and the last piece of every HABITAT.',main:'place'},
+    {id:'crown',name:'Crown Lift',cost:1600,wt:22,reach:5,place:2.4,lift:.46,acc:.88,desc:'Tall enough to plant EMERGENT and drop your KEYSTONE over the 68 in CROWN rim in ENDGAME: 10, and your HABITATS on that GROVE count double.',main:'place'},
+  ],
+  nest:[
+    {id:'none',name:'No Nest Mech',cost:0,wt:0,lvl:0,desc:'SAPLINGS only. Leave the NESTS in the MEADOW to your partners.',main:null},
+    {id:'hook',name:'Nest Hook',cost:300,wt:4,lvl:1,load:2.6,place:2.4,acc:.82,desc:'Picks a NEST off a stack and threads it over a BRANCH bud: 5 points and a HABITAT piece.',main:'place'},
+    {id:'spear',name:'Ring Spear',cost:800,wt:7,lvl:2,load:1.8,place:1.5,acc:.93,desc:'Spears NESTS through the 4.5 in hole and slides them on without lining up twice. Fast and sure.',main:'place'},
+  ],
+  climber:[
+    {id:'none',name:'No Climber',cost:0,wt:0,level:0,pull:0,reach:50,time:0,desc:'Hold your CHAIN END for a CHAIN TOUCH (3) while it stays low enough to reach.',main:null},
+    {id:'hook',name:'Chain Hook',cost:300,wt:5,level:1,pull:.36,reach:52,time:6,rel:.84,desc:'Grabs the HANDLE, pulls the END down to LOCK the CHAIN, and climbs from the low HANDLE: 15.',main:'time'},
+    {id:'winch',name:'Power Winch',cost:800,wt:10,level:2,pull:.62,reach:52,time:4.5,rel:.86,desc:'Strongest pull on the field: wins the tug-of-war and LOCKS the CHAIN first. Can’t reach a high HANDLE.',main:'time'},
+    {id:'tele',name:'Telescoping Climber',cost:1300,wt:13,level:3,pull:.45,reach:78,time:5,rel:.86,desc:'Reaches the 74 in HANDLE, so it still climbs a CHAIN the other alliance LOCKED.',main:'time'},
+  ],
+};
+const PP=(slot,id)=>parts[slot].find(p=>p.id===id);
+
+/* ---------------- helpers on the match ---------------- */
+const owner=(m,X,k)=>m.pattern.includes(k)?X:other(X);           // FACE k of the GROVE on X's side
+const sumL=a=>a[0]+a[1];
+const habOk=F=>sumL(F.und)>0&&sumL(F.can)>0&&F.em&&F.nest>0;
+const missing=F=>(sumL(F.und)?0:1)+(sumL(F.can)?0:1)+(F.em?0:1)+(F.nest?0:1);
+const ownFaces=(m,A)=>{const o=[];for(const X of ['B','T'])for(let k=0;k<6;k++)if(owner(m,X,k)===A)o.push({X,k,F:m.grove[X][k]});return o};
+const habCount=(m,A)=>ownFaces(m,A).filter(f=>habOk(f.F)).length;
+const habVal=(m,A,X)=>m.ks[A].set===X?10:5;
+const bioNeed=m=>m.thr.bio-(habCount(m,'B')>=2&&habCount(m,'T')>=2?1:0);
+const endgame=m=>m.t<m.end&&m.end-m.t<=m.R.endgame;
+const avoided=(m,r,p)=>r.avoid&&m.t<r.avoid.until&&Math.hypot(p.x-r.avoid.x,p.y-r.avoid.y)<1.2;
+const ownHalf=(A,p)=>A==='B'?p.y>27:p.y<27;
+// end height (in) of alliance A's HANDLE on chain c: 40 balanced, 6 when A pulled it down, 74 when the other alliance did
+const endH=(c,A)=>40-34*clamp(A==='B'?c.p:-c.p,-1,1);
+
+// a piece against a GROVE, a wall or a corner: reachable when a free grid cell is within an intake's reach (from 2025)
+const REACH=1.4;
+const nearFree=(m,f,low)=>{
+  const {g,W,H,b}=m.grid(low), i0=clamp(Math.floor(f.x/g),0,W-1), j0=clamp(Math.floor(f.y/g),0,H-1); let best=null,bd=1e9;
+  for(let rad=1;rad<10;rad++){for(let di=-rad;di<=rad;di++)for(let dj=-rad;dj<=rad;dj++){if(Math.max(Math.abs(di),Math.abs(dj))!==rad)continue;
+    const i=i0+di,j=j0+dj; if(i<0||j<0||i>=W||j>=H||b[j*W+i])continue; const x=(i+.5)*g,y=(j+.5)*g,d=Math.hypot(x-f.x,y-f.y); if(d<bd){bd=d;best={x,y,d}}}
+    if(best&&best.d<rad*g-g) break}
+  return best};
+const pieceReachable=(m,r,f)=>{if(!m.blocked(r,f.x,f.y))return true;const c=nearFree(m,f,!!r.st.low);return !!c&&c.d<REACH};
+/* head-on shoving never resolves on its own: after ~1.5 s without progress sidestep, and in TELEOP give the task up for a few seconds */
+const unjam=(m,r,dt)=>{
+  const J=r._j||(r._j={x:r.x,y:r.y,t:0,n:0}), g=r.goal;
+  if(r.done||r.lock>0||r.climbing||!g||r.manual||g.type==='defend'||m.t>=m.end||(g.type==='wait'&&dist(r,g)<1.5)){J.x=r.x;J.y=r.y;J.t=0;return}
+  if(Math.hypot(r.x-J.x,r.y-J.y)>.8){J.x=r.x;J.y=r.y;J.t=0;J.n=0;return}
+  if(dist(r,g)<.55){J.t=0;return}
+  J.t+=dt; if(J.t<1.5) return;
+  J.t=0; J.n++; J.x=r.x; J.y=r.y;
+  const task=r.task, auto=m.isAuto();
+  if(J.n>=3&&!auto&&task&&task.type!=='climb'){r.avoid={x:g.x,y:g.y,until:m.t+6};m.release(r);r.goal=null;r.path=[];r.think=0;J.n=0;return}
+  const gx=g.x-r.x, gy=g.y-r.y, gd=Math.hypot(gx,gy)||1, ux=gx/gd, uy=gy/gd;
+  const nb=m.robots.filter(o=>o!==r&&!(o.done&&o.hang)&&dist(o,r)<ROB_R*2+.6).sort((a,b)=>dist(a,r)-dist(b,r))[0];
+  let sg=nb?Math.sign(-uy*(r.x-nb.x)+ux*(r.y-nb.y))||1:(Math.random()<.5?1:-1); if(J.n%2===0) sg=-sg;
+  for(const k of [sg,-sg]) for(const d of [2.6,1.8,3.6]){const wx=r.x-uy*k*d-ux*.9, wy=r.y+ux*k*d-uy*.9;
+    if(!m.blocked(r,wx,wy)){r.path=[{x:wx,y:wy}];return}}
+};
+/* the KEYSTONE job: in ENDGAME one robot per alliance that reaches the CROWN fetches it from the NURSERY
+   (prefer an AI robot without a climber, then any AI robot, then the player) */
+const ksBot=(m,A)=>{
+  if(m.ksPick[A]!==undefined) return m.ksPick[A];
+  const c=m.robots.filter(o=>o.A===A&&o.st.crown);
+  const best=c.sort((a,b)=>(a.isPlayer-b.isPlayer)||(a.st.climb-b.st.climb)||(b.st.speed-a.st.speed))[0]||null;
+  return m.ksPick[A]=best?best.id:null;
+};
+const ksAvail=(m,A)=>m.ks[A].state==='stand'&&endgame(m);
+const nurserySrc=(m,r,k)=>{const i=m.ks[r.A].nursery, sp=M(r.A,...NURSE[i]);return {kind:'station',st:G.stations.find(s=>s.k[0]==='keystone'&&s.i===i),spot:sp}};
+
+/* ---------------- game rules for the generic engine ---------------- */
+const G={
+  ownUnjam:true, mirror:'point',
+  autoName:'AUTO', leaveY:null, leaveName:'LEAVE',   // LEAVE = bumpers fully off the STARTING LINE (either way): G.tick
+  starts:{L:[6,32.6],C:[13.5,32.6],R:[21,32.6]},
+  pieceTypes:['sapling','nest'],
+  pieces:{sapling:{name:'SAPLING',col:'#5BBF4A',r:.45,shape:'sapling',roll:false},nest:{name:'NEST',col:'#C9A66B',r:.46,shape:'ring',roll:false},
+    keystone:{name:'KEYSTONE',col:'#FFD23F',r:.42,shape:'egg',roll:false}},
+  rects:[[GC.x-1.54,GC.y-2.67,GC.x+1.54,GC.y+2.67],[GC.x-2.45,GC.y-1.2,GC.x+2.45,GC.y+1.2],   // GROVE
+    [0,52.4,1.6,54],[25.4,52.4,27,54]],                                                      // NURSERY corners
+  stations:[
+    ...NURSE.map(([x,y],i)=>({x,y,i,k:['sapling'],n:1,
+      avail:(m,A,r)=>m.nursery[A][i]>0&&!m.robots.some(o=>o!==r&&o.A===A&&o.lock>0&&o.lockKind==='load'&&dist(o,M(A,x,y))<2.4),
+      take:(m,A)=>{m.nursery[A][i]=Math.max(0,m.nursery[A][i]-1)}})),
+    ...NURSE.map(([x,y],i)=>({x,y,i,k:['keystone'],n:1,time:1.6,avail:(m,A)=>ksAvail(m,A)&&m.ks[A].nursery===i,take:(m,A)=>{m.ks[A].state='held'}}))],
+  waitSpot:[20.5,45],
+  strats:{high:'Canopy High',low:'Forest Low',nest:'Nest Runner',defense:'Defense',flex:'Flex'},
+  // SCORE IN: the GROVE layer for SAPLINGS, or HABITAT (whatever a FACE still needs); partners who reach higher leave FLOOR / UNDER to a low robot
+  goalModes:[{k:'floor',name:'FLOOR',piece:'sapling',f:t=>t.kind==='trough',low:true},
+    {k:'under',name:'UNDER',piece:'sapling',f:t=>t.kind==='plant'&&t.lv===2,low:true},
+    {k:'canopy',name:'CANOPY',piece:'sapling',f:t=>t.kind==='plant'&&t.lv===3,need:st=>st.reach>=3,msg:'Your arm doesn’t reach the CANOPY'},
+    {k:'emergent',name:'EMERG',piece:'sapling',f:t=>t.kind==='plant'&&t.lv===4,need:st=>st.reach>=4,msg:'Your arm doesn’t reach the EMERGENT PLANTER'},
+    {k:'hab',name:'HABITAT',f:t=>!!t.hab}],
+  lowOnly:st=>st.reach<=2, lowLeave:3,
+  aiStrats:['high','high','low','nest'],
+  valW:1,
+  preload:()=>({k:'sapling',n:1}),
+  blank:()=>({leave:0,sap:0,sapAuto:0,plantedAuto:0,sapN:0,autoN:0,floorN:0,nestN:0,nestPts:0,nestAuto:0,ks:0,hab:0,habN:0,chain:0,touches:0,climbs:0,foul:0}),
+  init(m){
+    m.thr=evThr(); m.pattern=[0,1,2,3,4,5].sort(()=>Math.random()-.5).slice(0,3).sort((a,b)=>a-b);   // one of the 20 FACE PATTERNS
+    m.grove={}; m.nursery={}; m.ks={}; m.ksPick={}; m.chains=CH_X.map(()=>({p:0,lock:null,occ:{B:null,T:null}})); m.chainPlan={};
+    for(const A of ['B','T']){
+      m.grove[A]=[...Array(6)].map(()=>({trough:0,und:[0,0],can:[0,0],em:0,nest:0}));
+      m.nursery[A]=[15,15]; m.ks[A]={state:'stand',nursery:Math.random()<.5?0:1,set:null};
+      for(const [x,y] of SEEDS){const p=M(A,x,y);m.floor.push({x:p.x,y:p.y,k:'sapling'})}
+    }
+    for(const x of NESTS_X)for(const y of NESTS_Y){m.floor.push({x,y,k:'nest'});m.floor.push({x:x+.18,y:y-.12,k:'nest'})}
+    m.patternTxt=m.pattern.map(k=>'ABCDEF'[k]).join('');
+  },
+  /* every place this robot can put what it holds */
+  targets(m,r,k){
+    const A=r.A, out=[], auto=m.isAuto(), st=r.st, ex=st.strafe?0:.6, plan=m.planOf(r);
+    const groves=auto?[A]:['B','T'];   // G402: no crossing the CENTER LINE in AUTO, so AUTO scoring is at the nearer GROVE
+    if(k==='keystone'){
+      if(!st.crown||m.ks[A].set) return out;
+      for(const X of groves){const gain=ownFaces(m,A).filter(f=>f.X===X).reduce((a,f)=>a+(habOk(f.F)?5:missing(f.F)===1?2.5:0),0);
+        for(let f=0;f<6;f++){const sp=M(X,...faceP(f,FACE_D));if(avoided(m,r,sp))continue;out.push({kind:'crown',g:X,f,lv:5,key:X+'F'+f,spot:sp,at:M(X,GC.x,GC.y),extra:ex+.4,placeAcc:.92,val:10+gain})}}
+      return out;
+    }
+    for(const X of groves) for(let f=0;f<6;f++){
+      if(owner(m,X,f)!==A) continue;
+      const F=m.grove[X][f], sp=M(X,...faceP(f,FACE_D)), at=M(X,...faceP(f,APO)), key=X+'F'+f, miss=missing(F), hv=habVal(m,A,X), bio=habCount(m,A)<bioNeed(m)?1.5:0;
+      if(avoided(m,r,sp)) continue;
+      const hb=need=>need?(hv+bio)/Math.max(1,miss)*.8:0;   // filling what this FACE still needs toward a HABITAT
+      if(k==='sapling'){
+        if(F.trough<4) out.push({kind:'trough',g:X,f,lv:1,key,spot:sp,at,extra:ex,quick:.55,placeAcc:.97,low:true,zone:'low',
+          val:(auto?3:2)-(F.trough>=2?.8:0)-(plan==='high'&&st.reach>=3?3:0)});
+        if(st.reach>=2&&sumL(F.und)<2) out.push({kind:'plant',layer:'und',g:X,f,lv:2,key,spot:sp,at,extra:ex,low:true,zone:'low',hab:!sumL(F.und),val:(auto?4:3)+hb(!sumL(F.und))});
+        if(st.reach>=3&&sumL(F.can)<2) out.push({kind:'plant',layer:'can',g:X,f,lv:3,key,spot:sp,at,extra:ex,zone:'high',hab:!sumL(F.can),val:(auto?6:4)+hb(!sumL(F.can))});
+        if(st.reach>=4&&!F.em) out.push({kind:'plant',layer:'em',g:X,f,lv:4,key,spot:sp,at,extra:ex,zone:'high',hab:true,val:(auto?8:6)+hb(true)});
+      } else if(k==='nest'&&F.nest<2){
+        out.push({kind:'nest',g:X,f,lv:1,key,spot:sp,at,extra:ex,zone:'nest',hab:!F.nest,val:(auto?6:5)+hb(!F.nest)-(F.nest?1:0)});
+      }
+    }
+    return out;
+  },
+  canScore(m,r,tg){
+    const F=tg.kind==='crown'?null:m.grove[tg.g][tg.f];
+    if(tg.kind==='trough') return F.trough<4;
+    if(tg.kind==='plant') return tg.layer==='em'?!F.em:sumL(F[tg.layer])<2;
+    if(tg.kind==='nest') return F.nest<2;
+    if(tg.kind==='crown') return !m.ks[r.A].set&&r.st.crown;
+    return true;
+  },
+  bias(m,r,t){if(t.kind==='trough')return r.st.can.sapling.place*.45;return 0},   // weighing the quick trough drop like the other layers; robots told FLOOR still get it
+  floorOk(m,r,f){
+    if(f.k==='keystone'&&f.fedFor!==r.A) return false;                 // G406: only your own KEYSTONE
+    if(m.isAuto()&&!ownHalf(r.A,f)) return false;                     // G402
+    return !avoided(m,r,f)&&pieceReachable(m,r,f);
+  },
+  choosePiece(m,r,opts){
+    if(!opts.includes('nest')) return 'sapling';
+    if(!opts.includes('sapling')) return 'nest';
+    const plan=m.planOf(r); if(plan==='nest') return Math.random()<.85?'nest':'sapling';
+    const need=ownFaces(m,r.A).filter(f=>!f.F.nest&&missing(f.F)<=2).length, src=m.source(r,'nest');
+    if(!src) return 'sapling';
+    return Math.random()<(need?.42:.16)+(r.st.nestLv>=2?.1:0)?'nest':'sapling';
+  },
+  think(m,r){
+    // ENDGAME: the alliance's KEYSTONE robot fetches it (a robot already holding something scores that first)
+    if(endgame(m)&&r.st.crown&&ksAvail(m,r.A)&&ksBot(m,r.A)===r.id&&!r.held&&!(r.task&&r.task.type==='climb')&&r.chain==null&&!(r.isPlayer&&r.manual)){
+      if(!(r.task&&r.task.type==='get'&&r.task.piece==='keystone')){const src=nurserySrc(m,r);if(src.st){m.goGet(r,'keystone',src);r.task.forced=true}}
+      if(r.task&&r.task.type==='get'){m.setGoal(r,{type:'get',x:r.task.src.spot.x,y:r.task.src.spot.y});return true}
+    }
+    const K=m.ks[r.A];
+    if(endgame(m)&&K.state==='floor'&&r.st.crown&&ksBot(m,r.A)===r.id&&!r.held&&r.chain==null&&!(r.isPlayer&&r.manual)){
+      const f=m.floor.find(q=>q.k==='keystone'&&q.fedFor===r.A);
+      if(f&&!(r.task&&r.task.type==='get'&&r.task.src.f===f)){m.goGet(r,'keystone',{kind:'floor',f,spot:{x:f.x,y:f.y}});r.task.forced=true}
+      if(r.task&&r.task.type==='get'){m.setGoal(r,{type:'get',x:r.task.src.spot.x,y:r.task.src.spot.y});return true}
+    }
+    return false;
+  },
+  timeMul(m,r,tg){return r.spc>0?.55:1},
+  protected(m,r){const A=r.A;
+    if(NURSE.some(s=>dist(r,M(A,...s))<3.2)) return true;                    // G409 LOADING ZONE
+    return endgame(m)&&r.chain!=null;                                         // G410 robots on their own CHAIN END
+  },
+  score(m,r,tg){
+    const A=r.A, s=m.sc[A], auto=m.isAuto();
+    if(tg.kind==='crown'){m.ks[A].set=tg.g;m.ks[A].state='set';s.ks=10;r.n.ks=1;
+      m.fxText(tg.at.x,tg.at.y,'KEYSTONE SET · BLOOM','#FFD23F');return {pts:10,txt:'+10 KEYSTONE',col:'#FFD23F',count:0}}
+    const F=m.grove[tg.g][tg.f];
+    if(tg.kind==='nest'){F.nest++;const pts=auto?6:5;s.nestN++;s.nestPts+=pts;if(auto)s.nestAuto+=pts;r.n.N=(r.n.N||0)+1;r.n.nestPts=(r.n.nestPts||0)+pts;
+      const done=habOk(F);return {pts,txt:done?`+${pts} NEST · HABITAT`:`+${pts} NEST`,col:done?'#3DD68C':'#C9A66B',count:0}}
+    let lv=tg.lv;
+    if(tg.kind==='trough'){F.trough++;s.floorN++}
+    else if(tg.layer==='em') F.em=1;
+    else {const L=F[tg.layer];L[L[0]?1:0]=1}
+    const pts=(auto?PTS.auto:PTS.tele)[lv]; s.sap+=pts; s.sapN++; if(auto){s.sapAuto+=pts;s.autoN++;if(lv>=2)s.plantedAuto++}
+    r.n[LSH[lv]]=(r.n[LSH[lv]]||0)+1; r.n.sapPts=(r.n.sapPts||0)+pts;
+    const done=tg.kind==='plant'&&habOk(F);
+    return {pts,txt:`+${pts} ${LAYER[lv]}${done?' · HABITAT':''}`,col:done?'#3DD68C':lv===4?'#FFD84A':'#E8ECF1',count:0};
+  },
+  tick(m,dt){
+    for(const r of m.robots) unjam(m,r,dt);
+    // pieces wedged where no intake can reach them roll back out onto open carpet
+    m.jamT=(m.jamT||0)-dt;
+    if(m.jamT<=0){m.jamT=.5; const probe={st:{low:true}};
+      for(const f of m.floor){if(f.jam||f.held||f.vx||f.vy||pieceReachable(m,probe,f))continue; const c=nearFree(m,f,true); if(c) f.jam=c}}
+    for(const f of m.floor) if(f.jam){const dx=f.jam.x-f.x, dy=f.jam.y-f.y, d=Math.hypot(dx,dy); if(d<=REACH*.8||f.held){f.jam=null;continue} const k=Math.min(1,1.5*dt/d); f.x+=dx*k; f.y+=dy*k}
+    // LEAVE: bumpers completely off the ROBOT STARTING LINE during AUTO
+    for(const r of m.robots){if(r.left)continue; const y=r.A==='B'?r.y:FL-r.y;
+      if(y>LINE+ROB_R||y<LINE-ROB_R){r.left=true;if(m.isAuto()){r.leavePts=m.R.leavePts;m.sc[r.A].leave+=m.R.leavePts;m.fxText(r.x,r.y,'+'+m.R.leavePts+' LEAVE','#8DB9FF')}}}
+    // KEYSTONES: released at the start of ENDGAME; a dropped one stays its alliance's (G406)
+    if(endgame(m)&&!m.ksShown){m.ksShown=true;for(const A of ['B','T']){const p=M(A,...NURSE[m.ks[A].nursery]);m.fxText(p.x,p.y-1.5,'KEYSTONE','#FFD23F')}m.fxText(13.5,27,'CHAINS UNLOCKED','#E8ECF1')}
+    for(const A of ['B','T']){const K=m.ks[A];
+      if(K.state==='held'&&!m.robots.some(o=>o.A===A&&o.held&&o.held.k==='keystone')){
+        const f=m.floor.filter(q=>q.k==='keystone'&&!q.fedFor).sort((a,b)=>a.vx-b.vx)[0]; if(f){f.fedFor=A;K.state='floor'}}
+      if(K.state==='floor'&&m.robots.some(o=>o.A===A&&o.held&&o.held.k==='keystone')) K.state='held';}
+    // CHAINS: tug-of-war in ENDGAME, then the climbs
+    if(endgame(m)) for(const c of m.chains){
+      const on=A=>{const o=c.occ[A];return o&&o.chain!=null&&o.lockKind==='climb'?o:null}, b=on('B'), t=on('T');
+      if(!c.lock){
+        const f=o=>o&&(o.cst==='pull'||o.cst==='touch')&&endH(c,o.A)<=o.st.cReach?o.st.pull*(o.grip||1)*(o.spc>0?1.3:1):0, fB=f(b), fT=f(t);
+        if(fB||fT){c.p+=(fB-fT+(fB&&fT?Math.sign(c.p)*.08+rnd(-.04,.04):0))*dt; c.p=clamp(c.p,-1,1);   // the side that's ahead in a tug-of-war has the better HANDLE
+          if(Math.abs(c.p)>=1){c.lock=c.p>0?'B':'T'; const at=M(c.lock,CH_X[m.chains.indexOf(c)],END_Y);m.fxText(at.x,at.y,'LOCKED','#E8ECF1')}}
+        for(const o of [b,t]) if(o&&endH(c,o.A)>o.st.cReach&&o.cst!=='lost'){o.cst='lost';m.fxText(o.x,o.y,'OUT OF REACH','#FF9F43')}
+      }
+      if(c.lock) for(const o of [b,t]){if(!o||o.cst==='climb'||o.cst==='up'||o.cst==='lost')continue;
+        const h=endH(c,o.A); if(!o.st.climb||h>o.st.cReach){if(h>o.st.cReach){o.cst='lost';m.fxText(o.x,o.y,'OUT OF REACH','#FF9F43')}else o.cst='touch';continue}
+        o.cst='climb'; o.climbLeft=o.st.climbTime*(h>50?1.3:1)}
+      for(const o of [b,t]) if(o&&o.cst==='climb'){o.climbLeft-=dt*(o.spc>0?1.4:1); if(o.climbLeft<=0) o.cst=Math.random()<o.st.climbRel?'up':'fell'}
+    }
+  },
+  /* ENDGAME: one robot per alliance on each CHAIN. Climbers head out to arrive as ENDGAME starts (the race matters);
+     robots without a climber come for a CHAIN TOUCH near the end */
+  climbSpot(m,r,auto){
+    if(auto||r.chainLost) return null;
+    const A=r.A;
+    if(r.st.crown&&ksBot(m,A)===r.id&&m.ks[A].state!=='set'&&m.end-m.t>9) return null;   // KEYSTONE first (it's released at the start of ENDGAME)
+    if(r.held&&r.held.k==='keystone') return null;
+    m.chainPlan[A]=m.chainPlan[A]||{};
+    // pick a CHAIN no partner has (re-picked until the robot heads out): rather one the other alliance hasn't LOCKED and away from strong pullers
+    const takenBy=i=>m.robots.some(o=>o!==r&&o.A===A&&(m.chainPlan[A][o.id]===i||m.chains[i].occ[A]===o));
+    const opts=[0,1,2].filter(i=>!takenBy(i)&&!(m.chains[i].lock===other(A)&&r.st.cReach<74)).map(i=>{const c=m.chains[i],o=c.occ[other(A)],theirs=c.lock===other(A);
+      const s=(theirs?8:0)+(o&&o.cst!=='lost'?o.st.pull*20:0)+Math.abs(M(A,CH_X[i],END_Y).x-r.x)*.15+((r.id*7+i*3)%5)*.25;return {i,s}}).sort((a,b)=>a.s-b.s);
+    if(!opts.length){m.chainPlan[A][r.id]=null;return null}
+    const ci=opts[0].i; m.chainPlan[A][r.id]=ci;
+    const p=M(A,CH_X[ci],END_Y);
+    const climber=r.st.climb>0, margin=climber?(r.isPlayer?28.5:27+rnd(0,3.5)):5+12/r.st.speed;
+    return {x:p.x,y:p.y,key:'chain'+ci,ci,lv:'chain',time:.5,label:'CHAIN',margin,sure:true,stay:true};
+  },
+  claimClimb(m,r,sp){
+    const c=m.chains[sp.ci], A=r.A;
+    if(c.occ[A]&&c.occ[A]!==r) {m.chainPlan[A][r.id]=null;return false}
+    if(c.lock===other(A)&&endH(c,A)>r.st.cReach){r.chainLost=true;m.fxText(r.x,r.y,'CHAIN TAKEN','#FF9F43');return false}
+    c.occ[A]=r; r.chain=sp.ci; r.cst=r.st.climb?'pull':'touch'; r.grip=rnd(.8,1.2); return true;   // grip: equal pullers still win or lose a tug-of-war
+  },
+  unlock(m,r,k){
+    if(k!=='climb'||r.chain==null) return false;
+    const c=m.chains[r.chain];
+    if(r.cst==='up'){r.climbing=false;r.done=true;r.hang=true;r.endLv='climb';r.endLabel='CLIMB';r.task=null;m.fxText(r.x,r.y,'CLIMBED','#3DD68C');return true}
+    if(r.cst==='lost'||r.cst==='fell'){   // no way up: go back to scoring for the rest of the match
+      if(r.cst==='fell') m.fxText(r.x,r.y,'SLIPPED','#FF9F43');
+      c.occ[r.A]=null; r.chain=null; r.cst=null; r.climbing=false; r.task=null; r.chainLost=true; return true}
+    r.lock=.2; r.lockKind='climb'; return true;   // waiting for ENDGAME, pulling, holding the HANDLE or climbing
+  },
+  finalize(m){
+    for(const A of ['B','T']){const s=m.sc[A];
+      // HABITATS (doubled on the GROVE where this alliance SET its KEYSTONE)
+      for(const {X,k,F} of ownFaces(m,A)) if(habOk(F)){const v=habVal(m,A,X);s.hab+=v;s.habN++;const p=M(X,...faceP(k,APO+1));m.fxText(p.x,p.y,'+'+v+' HABITAT','#3DD68C')}
+      for(const r of m.robots.filter(x=>x.A===A)){
+        let pts=0,lab='';
+        if(r.chain!=null){const c=m.chains[r.chain];
+          if(r.cst==='up'||r.endLv==='climb'){pts=15;lab='CLIMB';s.climbs++;s.touches++}
+          else if(endH(c,A)<=r.st.cReach&&r.cst!=='lost'){pts=3;lab='TOUCH';s.touches++}}
+        if(r.n.ks) lab=lab?lab+' + KEYSTONE':'KEYSTONE';
+        s.chain+=pts; r.endPts+=pts; r.endLabel=lab; if(pts)m.fxText(r.x,r.y,'+'+pts+' '+(pts===15?'CLIMB':'TOUCH'),'#3DD68C');
+      }
+    }
+  },
+  total(m,A){const s=m.sc[A];return s.leave+s.sap+s.nestPts+s.ks+s.hab+s.chain+m.sc[other(A)].foul},
+  hud(m,A){const n=habCount(m,A),need=bioNeed(m);return {on:n>=need,text:`HABITATS ${n}/${need}`}},
+  boost(m,k,r){if(k==='thumb'){r.spc=10;m.fxText(r.x,r.y,'GREEN THUMB','#5BE3A0')}},
+  /* taps: your NURSERY loads a SAPLING (or, in ENDGAME with a CROWN-height robot, the KEYSTONE) */
+  command(m,r,x,y){
+    if(r.held) return undefined;
+    const i=NURSE.findIndex(s=>{const p=M(r.A,...s);return Math.hypot(p.x-x,p.y-y)<3});
+    if(i<0) return undefined;
+    const sp=M(r.A,...NURSE[i]);
+    if(endgame(m)&&r.st.crown&&ksAvail(m,r.A)){const src=nurserySrc(m,r);if(src.st){m.release(r);r.manual=null;m.goGet(r,'keystone',src);r.task.forced=true;r.goal=null;r.path=[];m.setGoal(r,{type:'get',x:src.spot.x,y:src.spot.y});return {x:sp.x,y:sp.y,msg:'KEYSTONE'}}}
+    const st=G.stations.find(s=>s.k[0]==='sapling'&&s.i===i);
+    if(!(m.nursery[r.A][i]>0)) return {x:sp.x,y:sp.y,msg:'This NURSERY is empty'};
+    m.release(r); r.manual=null; r.task={type:'get',piece:'sapling',src:{kind:'station',st,spot:sp},forced:true}; r.goal=null; r.path=[]; m.setGoal(r,{type:'get',x:sp.x,y:sp.y}); r.think=.3;
+    return {x:sp.x,y:sp.y,msg:null};
+  },
+  sideExtras(m,A){const s=m.sc[A];return s.hab?[[`HABITATS ×${s.habN}`,s.hab]]:[]},
+  contribCols:['Grove','Auto+End'],
+  robotLine(m,r){
+    const gp=(r.n.sapPts||0)+(r.n.nestPts||0)+(r.n.ks?10:0), ex=r.leavePts+r.endPts;
+    const lv=[4,3,2,1].filter(l=>r.n[LSH[l]]).map(l=>`${LSH[l]}×${r.n[LSH[l]]}`).concat(r.n.N?[`N×${r.n.N}`]:[]).join(' ')||'—';
+    return {num:r.tm.num,name:r.tm.name,you:r.isPlayer,fouls:r.fouls,pts:r.pts+r.leavePts+r.endPts,
+      c:[[gp,lv],[ex,[r.leavePts?'leave':'',(r.endLabel||'').replace(' + KEYSTONE','')].filter(Boolean).join(' + ')||'—']]}},
+  breakdown(m,P,O){const a=m.sc[P],b=m.sc[O];
+    return [['LEAVE',a.leave,b.leave],[`AUTO SAPLINGS + NESTS (${a.autoN} / ${b.autoN})`,a.sapAuto+a.nestAuto,b.sapAuto+b.nestAuto],
+      [`TELEOP SAPLINGS (${a.sapN-a.autoN} / ${b.sapN-b.autoN})`,a.sap-a.sapAuto,b.sap-b.sapAuto],[`NESTS (${a.nestN} / ${b.nestN})`,a.nestPts-a.nestAuto,b.nestPts-b.nestAuto],
+      [`HABITATS (${a.habN} / ${b.habN})`,a.hab,b.hab],['KEYSTONE',a.ks,b.ks],[`CHAINS (${a.climbs}C ${a.touches-a.climbs}T / ${b.climbs}C ${b.touches-b.climbs}T)`,a.chain,b.chain],['FOUL POINTS',b.foul,a.foul]]},
+  rpInfo(m,A){const me=m.total(A),op=m.total(other(A)),s=m.sc[A],T=m.thr,need=bioNeed(m),hab=habCount(m,A);
+    const win=me>op?3:me===op?1:0, robs=m.robots.filter(r=>r.A===A), left=robs.filter(r=>r.leavePts>0).length;
+    const sprout=left===robs.length&&s.plantedAuto>=T.sprout, bio=hab>=need, tree=s.touches>=T.touch&&s.climbs>=T.climb;
+    return {n:win+(sprout?1:0)+(bio?1:0)+(tree?1:0),chips:[[me>op?'WIN +3':me===op?'TIE +1':'WIN',win>0],[`SPROUT ${left}/3 · ${s.plantedAuto}/${T.sprout}`,sprout],
+      [`BIODIVERSITY ${hab}/${need}${need<T.bio?' · CO-OP':''}`,bio],[`TREETOP ${s.touches}/${T.touch} · ${s.climbs}C`,tree]]}},
+  meText(m,me){const n=[1,2,3,4].reduce((a,l)=>a+(me.n[LSH[l]]||0),0);
+    return `${n} sapling${n===1?'':'s'}${me.n.E?' ('+me.n.E+' emergent)':''}${me.n.N?' · '+me.n.N+' nest'+(me.n.N>1?'s':''):''}${me.n.ks?' · set the KEYSTONE':''} · ${me.endLabel||'no chain points'}${me.leavePts?' · left the line':''} · pattern ${m.patternTxt}`},
+  labels:[['GROVE',13.5,45.2],['NURSERY',3.9,49.3],['NURSERY',23.1,49.3],['SKYWALK',23.6,27]],
+  drawField(ctx,m,S,AC,me,R){
+    const P=(A,x,y)=>{const q=M(A,x,y);return [q.x*S,q.y*S]};
+    const poly=(A,pts,fill,stroke,lw)=>{ctx.beginPath();pts.forEach((p,i)=>{const q=P(A,...p);i?ctx.lineTo(...q):ctx.moveTo(...q)});ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||1;ctx.stroke()}};
+    const auto=m.t<m.R.auto+1, eg=m.end-m.t<=m.R.endgame;
+    // MEADOW + SKYWALK overhead
+    ctx.fillStyle='rgba(91,191,74,.07)';ctx.fillRect(0,MEADOW[1]*S,FW*S,(MEADOW[3]-MEADOW[1])*S);
+    ctx.fillStyle='rgba(139,151,166,.10)';ctx.fillRect(0,23*S,FW*S,8*S);ctx.strokeStyle='rgba(139,151,166,.45)';ctx.setLineDash([5,4]);ctx.lineWidth=1;ctx.strokeRect(.5,23*S,FW*S-1,8*S);ctx.setLineDash([]);
+    // NEST MARKS
+    for(const x of NESTS_X)for(const y of NESTS_Y){ctx.strokeStyle='rgba(255,255,255,.22)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x*S,y*S,S*.55,0,7);ctx.stroke()}
+    // CHAINS: RED END / BLUE END handles; a LOCKED chain shows its color
+    m.chains.forEach((c,i)=>{const x=CH_X[i]*S, yB=M('B',0,END_Y).y*S, yT=M('T',0,END_Y).y*S, lk=c.lock;
+      ctx.strokeStyle=lk?AC[lk]:'rgba(201,210,221,.75)';ctx.lineWidth=lk?2.5:1.5;ctx.setLineDash(lk?[]:[3,3]);ctx.beginPath();ctx.moveTo(x,yB);ctx.lineTo(x,yT);ctx.stroke();ctx.setLineDash([]);
+      for(const A of ['B','T']){const y=A==='B'?yB:yT, h=endH(c,A), sz=Math.max(2,S*(h<20?.75:h>60?.32:.5));
+        ctx.fillStyle=AC[A];ctx.globalAlpha=h>60?.45:1;ctx.fillRect(x-S*.6,y-sz/2,S*1.2,sz);ctx.globalAlpha=1}
+      if(!lk&&eg&&Math.abs(c.p)>.02){const yy=(27+c.p*4)*S;ctx.fillStyle='#E8ECF1';ctx.beginPath();ctx.arc(x,yy,S*.28,0,7);ctx.fill()}});
+    for(const A of ['B','T']){
+      const col=AC[A], K=m.ks[A];
+      // STARTING LINE
+      const ly=M(A,0,LINE).y*S;ctx.strokeStyle=col;ctx.globalAlpha=auto?.7:.25;ctx.lineWidth=auto?2:1;ctx.setLineDash(auto?[]:[4,5]);ctx.beginPath();ctx.moveTo(0,ly);ctx.lineTo(FW*S,ly);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
+      // NURSERIES + LOADING ZONES (+ the KEYSTONE on its stand)
+      poly(A,[[0,50.2],[0,54],[3.8,54]],shade(col,-.4));poly(A,[[27,50.2],[27,54],[23.2,54]],shade(col,-.4));
+      NURSE.forEach(([x,y],i)=>{ctx.strokeStyle=col;ctx.globalAlpha=.4;ctx.setLineDash([3,3]);ctx.lineWidth=1;ctx.strokeRect(...R(A,x-1.5,y-1.5,x+1.5,y+1.5));ctx.setLineDash([]);ctx.globalAlpha=1;
+        const q=P(A,i?25.6:1.4,52.6);ctx.fillStyle='#E8ECF1';ctx.font=`700 ${Math.max(7,Math.round(S*.62))}px 'Chakra Petch',sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(m.nursery[A][i],q[0],q[1]);
+        if(K.state==='stand'&&K.nursery===i){const kq=P(A,i?24.2:2.8,53.2);ctx.fillStyle='#FFD23F';ctx.globalAlpha=eg?1:.55;ctx.beginPath();ctx.ellipse(kq[0],kq[1],S*.42,S*.3,0,0,7);ctx.fill();ctx.globalAlpha=1}});
+      // SEED MARKS
+      for(const [x,y] of SEEDS){const q=P(A,x,y);ctx.strokeStyle='rgba(255,255,255,.25)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(q[0],q[1],S*.5,0,7);ctx.stroke()}
+      // GROVE on this side: each FACE edge glows in the color that scores there
+      const hex=[0,1,2,3,4,5].map(k=>[GC.x+Math.cos(k*Math.PI/3)*HEXR,GC.y+Math.sin(k*Math.PI/3)*HEXR]);
+      poly(A,hex,'#26302A');
+      for(let f=0;f<6;f++){
+        const own=owner(m,A,f), F=m.grove[A][f], a0=Math.PI/3+f*Math.PI/3, a1=a0+Math.PI/3;
+        const e0=P(A,GC.x+Math.cos(a0)*HEXR,GC.y+Math.sin(a0)*HEXR), e1=P(A,GC.x+Math.cos(a1)*HEXR,GC.y+Math.sin(a1)*HEXR);
+        ctx.strokeStyle=AC[own];ctx.lineWidth=Math.max(2,S*.22);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(...e0);ctx.lineTo(...e1);ctx.stroke();ctx.lineCap='butt';
+        if(habOk(F)){ctx.fillStyle=AC[own];ctx.globalAlpha=.22;poly(A,[[GC.x,GC.y],[GC.x+Math.cos(a0)*HEXR,GC.y+Math.sin(a0)*HEXR],[GC.x+Math.cos(a1)*HEXR,GC.y+Math.sin(a1)*HEXR]],AC[own]);ctx.globalAlpha=1}
+        const a=ang(f), nx=Math.cos(a), ny=Math.sin(a), tx=-ny, ty=nx, dot=(d,o,on,c2,rr)=>{const q=P(A,GC.x+nx*d+tx*o,GC.y+ny*d+ty*o);ctx.fillStyle=on?c2:'rgba(139,151,166,.32)';ctx.beginPath();ctx.arc(q[0],q[1],Math.max(1.2,S*(on?rr:.11)),0,7);ctx.fill()};
+        dot(2.15,-.72,F.und[0],'#5BBF4A',.19);dot(2.15,.72,F.und[1],'#5BBF4A',.19);
+        dot(1.62,-.38,F.can[0],'#5BBF4A',.19);dot(1.62,.38,F.can[1],'#5BBF4A',.19);
+        dot(1.1,0,F.em,'#FFD84A',.21);
+        const nq=P(A,GC.x+nx*2.2,GC.y+ny*2.2);ctx.strokeStyle=F.nest?'#C9A66B':'rgba(139,151,166,.32)';ctx.lineWidth=Math.max(1,S*(F.nest>1?.16:.1));ctx.beginPath();ctx.arc(nq[0],nq[1],Math.max(1.5,S*.2),0,7);ctx.stroke();
+        for(let i=0;i<Math.min(F.trough,4);i++){const o=-.75+i*.5, q0=P(A,GC.x+nx*(APO+.18)+tx*o,GC.y+ny*(APO+.18)+ty*o);ctx.fillStyle='#5BBF4A';ctx.fillRect(q0[0]-S*.11,q0[1]-S*.11,S*.22,S*.22)}
+      }
+      // CROWN + any KEYSTONES SET in it
+      const cq=P(A,GC.x,GC.y);ctx.strokeStyle='rgba(255,210,63,.55)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(cq[0],cq[1],S*.62,0,7);ctx.stroke();
+      ['B','T'].filter(Q=>m.ks[Q].set===A).forEach((Q,j,arr)=>{const ox=arr.length>1?(j?.28:-.28)*S:0;ctx.fillStyle='#FFD23F';ctx.beginPath();ctx.ellipse(cq[0]+ox,cq[1],S*.34,S*.25,0,0,7);ctx.fill();ctx.strokeStyle=AC[Q];ctx.lineWidth=1.5;ctx.stroke()});
+    }
+  },
+};
+
+/* auto helpers */
+const nearGrove=f=>()=>faceP(f,FACE_D);
+const plantBest=(st)=>PTS.auto[Math.min(4,st.reach)];
+const getMark=(i,nm,sh)=>({kind:'get',piece:'sapling',area:[SEEDS[i][0]-2,SEEDS[i][1]-2,SEEDS[i][0]+2,SEEDS[i][1]+2],at:()=>SEEDS[i],name:'Pick up · '+nm+' seed mark',short:sh,desc:`Grab the SAPLING on the ${nm.toLowerCase()} SEED MARK (needs a floor intake)`});
+const getNest=(x0,x1,nm,sh,at)=>({kind:'get',piece:'nest',area:[x0,28,x1,30.4],at:()=>at,name:'Pick up · '+nm+' nest',short:sh,desc:`Take a NEST off a ${nm.toLowerCase()} NEST MARK on your side of the CENTER LINE (needs a nest mech)`});
+
+/* ---------------- season definition ---------------- */
+defineSeason(Y,{
+  year:Y, label:'2539 MOCK', mock:true, teamsYear:2026, name:'BIOBLOOM',
+  blurb:'Team 2539’s mock 2027 game: plant SAPLINGS and hang NESTS on your color’s FACES of both GROVES, build HABITATS, SET your KEYSTONE, then win the CHAIN tug-of-war.',
+  weightLimit:115, frameWeight:30, maxHeight:78, gauge:null,
+  tagline:'SAPLINGS · NESTS · HABITATS · CHAINS', teamsRaw:()=>FRC_TEAMS_RAW_2026, game:G, autoName:'AUTO',
+  slowHint:'upgrade the drivetrain, intake or arm',
+  rules:{auto:15,end:150,endgame:30,leavePts:3,foul:3,techFoul:8},
+  slots:['drive','intake','arm','nest','climber'],
+  slotNames:{drive:'Drivetrain',intake:'Sapling Intake',arm:'Arm / Elevator',nest:'Nest Mech',climber:'Climber'},
+  slotIcons:{arm:'lift',nest:'hatch'},
+  starter:{owned:{kitbot:1,chute:1,pivot:1,none:1},equip:{drive:'kitbot',intake:'chute',arm:'pivot',nest:'none',climber:'none'}},
+  parts,
+  stats(b){
+    const d=PP('drive',b.drive.id), i=PP('intake',b.intake.id), a=PP('arm',b.arm.id), n=PP('nest',b.nest.id), k=PP('climber',b.climber.id);
+    const lvF=lv=>1+.3*((lv||1)-1), nL=lvF(b.nest.lv);
+    return {speed:d.speed*genL(b.drive.lv), push:d.push*(1+.05*(b.drive.lv-1)), turn:d.turn, strafe:!!d.strafe, low:true,
+      can:{sapling:{cap:1,floor:i.floor,load:i.load/lvF(b.intake.lv),place:a.place/lvF(b.arm.lv),placeAcc:Math.min(.99,a.acc+.03*(b.arm.lv-1))},
+        nest:n.lvl?{cap:1,floor:true,station:false,load:n.load/nL,place:n.place/nL,placeAcc:Math.min(.99,n.acc+.035*(b.nest.lv-1))}:{cap:0},
+        keystone:a.reach>=5?{cap:1,floor:true,load:1.6,place:a.place/lvF(b.arm.lv)+.4,placeAcc:.92}:{cap:0}},
+      reach:a.reach, crown:a.reach>=5, liftMove:a.lift/lvF(b.arm.lv), nestLv:n.lvl,
+      climb:k.level, pull:k.pull*(1+.12*((b.climber.lv||1)-1)), cReach:k.reach, climbTime:k.time?k.time/lvF(b.climber.lv):0, climbRel:k.level?Math.min(.98,k.rel+.04*(b.climber.lv-1)):0,
+      weight:30+d.wt+i.wt+a.wt+n.wt+k.wt};
+  },
+  power(st){const c=st.can.sapling;return Math.round(st.speed*2.2+(c.floor?8:0)+6/c.load+st.reach*5.5+3/c.place+[0,6,11][st.nestLv]+(st.climb?6+st.pull*14+8/st.climbTime+(st.cReach>60?4:0):0)+st.push*.6)},
+  statBars(st){const c=st.can.sapling, n=st.can.nest;return [
+    ['Speed',st.speed,15,st.speed.toFixed(1)+' ft/s'],
+    ['Sapling intake',1/c.load,1.5,c.floor?c.load.toFixed(1)+'s floor':'Chute only'],
+    ['Reach',st.reach,5,LAYER[st.reach]],
+    ['Planting',1/(c.place+st.liftMove*2),.9,(c.place+st.liftMove*(Math.min(4,st.reach)-1)).toFixed(1)+'s to '+LAYER[Math.min(4,st.reach)]],
+    ['Nests',n.cap?1/n.place:0,1.3,n.cap?n.place.toFixed(1)+'s to hang':'No nest mech'],
+    ['Chain',st.climb?st.pull:0,1,st.climb?(st.cReach>60?'High reach · ':'')+'pull '+st.pull.toFixed(2)+' · '+st.climbTime.toFixed(1)+'s':'Touch only'],
+    ['Pushing',st.push,11,st.push.toFixed(1)]]},
+  cardLine(b,st){return `${PP('arm',b.arm.id).name} · ${LAYER[Math.min(4,st.reach)]}${st.crown?' + CROWN':''}${st.nestLv?' · nests':''}${st.climb?' · '+PP('climber',b.climber.id).name.toLowerCase():''}`},
+  heightTag(st,model){return {ok:st.reach>=4,text:`${Math.round(model.height)} in · reaches ${st.crown?'the CROWN':LAYER[st.reach]}`}},
+  spec(slot,p,o){
+    if(slot==='drive')o.push(p.speed+' ft/s','Push '+p.push,p.strafe?'Strafes':'Tank turns');
+    if(slot==='intake')o.push(p.floor?'Floor + chute':'Chute only',p.load+'s per SAPLING');
+    if(slot==='arm')o.push('Reaches '+LAYER[p.reach],p.place+'s place');
+    if(slot==='nest')o.push(p.lvl?'NEST 5 (6 AUTO)':'SAPLINGS only',p.lvl?p.place+'s to hang':'Saves weight');
+    if(slot==='climber')o.push(p.level?'CLIMB 15':'TOUCH 3',p.level?(p.reach>60?'Reaches high HANDLE':'Pull '+p.pull):'Saves weight');
+  },
+  parseTeam:p=>({af:+p[5],fuel:+p[6],tower:+p[7]}),
+  rankKeys:[['fuel','fpct'],['af','apct'],['tower','tpct']],
+  realBuild(t,T){
+    const idx=(slot,bias)=>{const n=parts[slot].length;return parts[slot][clamp(Math.round(clamp(T+bias,0,4)*(n-1)/4+rnd(-.6,.6)),0,n-1)].id};
+    const f=t.fpct, tw=t.tpct, coin=q=>Math.random()<q;
+    return {drive:{id:idx('drive',.4)},
+      intake:{id:t.apct>=.8&&T>=1?(T>=2?'rootfirst':'ground'):idx('intake',(t.apct-t.pct)*2)},
+      // strong scorers reach the EMERGENT layer early (it completes HABITATS); only elite teams build CROWN height
+      arm:{id:f>=.9?(T>=2.6&&coin(.6)?'crown':T>=.6?'elev3':'elev2'):f>=.7?(T>=3.2&&coin(.4)?'crown':T>=1.4?'elev3':T>=.6?'elev2':'pivot'):idx('arm',(f-t.pct)*3-.5)},
+      nest:{id:T>=.9?(coin(.7)?(T>=2.6?'spear':'hook'):'none'):coin(.25)?'hook':'none'},
+      climber:{id:tw>=.9?(T>=1.2?(coin(.4)?'winch':coin(.5)?'tele':'hook'):'hook'):tw>=.7?(T>=2.4?(coin(.5)?'winch':'tele'):T>=.5?'hook':'none')
+        :T>=3?(coin(.5)?'winch':'hook'):T>=1.6&&coin(.6)?'hook':'none'}};
+  },
+  boosts:[{k:'od',name:'Overdrive',sub:'Faster 10s'},{k:'sr',name:'Nursery Rush',sub:'Instant SAPLINGS'},{k:'df',name:'Defend',sub:'Block their best'},{k:'thumb',name:'Green Thumb',sub:'Fast planting'}],
+  autoSteps:{
+    leave:{kind:'special',once:true,name:'Leave the line',short:'LEAVE',desc:'Drive your BUMPERS off the ROBOT STARTING LINE for 3',time:()=>.8,pts:()=>3,note:'+3 leave',
+      run(m,r){if(r.left)return false;const s=G.starts[r.startKey], p=M(r.A,s[0],LINE+ROB_R+.8);m.setGoal(r,{type:'leave',x:p.x,y:p.y});return true}},
+    plant:{kind:'score',name:'Plant · Best spot',short:'PLANT',desc:'Plant your SAPLING in the best open PLANTER on your color’s FACES of the nearer GROVE',filter:t=>t.kind==='plant'||t.kind==='trough',at:nearGrove(3),pts:st=>plantBest(st)},
+    plantHi:{kind:'score',name:'Plant · Highest layer',short:'HIGH',desc:'Plant your SAPLING in the highest open PLANTER your arm reaches (EMERGENT 8 in AUTO, else the CANOPY)',filter:(t,m,r)=>t.kind==='plant'&&t.lv>=Math.min(3,r.st.reach),at:nearGrove(3),pts:st=>plantBest(st),note:(st,h,p)=>'+'+p},
+    seedL:getMark(0,'Left','SEED L'), seedC:getMark(1,'Center','SEED C'), seedR:getMark(2,'Right','SEED R'),
+    nurL:{kind:'get',piece:'sapling',at:()=>NURSE[0],name:'Load · Left Nursery',short:'NURSERY L',desc:'Your human player feeds a SAPLING down the left NURSERY CHUTE'},
+    nurR:{kind:'get',piece:'sapling',at:()=>NURSE[1],name:'Load · Right Nursery',short:'NURSERY R',desc:'Your human player feeds a SAPLING down the right NURSERY CHUTE'},
+    nestL:getNest(5,12,'Left','NEST L',[8.5,29]), nestC:getNest(12,15,'Center','NEST C',[13.5,29]), nestR:getNest(15,22,'Right','NEST R',[18.5,29]),
+    hang:{kind:'score',name:'Hang · Nest',short:'HANG',desc:'Hang your NEST on a BRANCH of your color’s FACE on the nearer GROVE (6 in AUTO)',filter:t=>t.kind==='nest',at:nearGrove(3),pts:st=>st.nestLv?6:0,note:(st,h,p)=>st.nestLv?'+6':'no nest mech'},
+  },
+  autoPresets:[
+    {id:'b-left',name:'Left Plant',start:'L',steps:['leave','plant'],preset:true,tier:'Standard',strat:'low'},
+    {id:'b-ctr',name:'Center Plant',start:'C',steps:['leave','plant'],preset:true,tier:'Standard',strat:'high'},
+    {id:'b-right',name:'Right Plant',start:'R',steps:['leave','plant'],preset:true,tier:'Standard',strat:'flex'},
+    {id:'b-nursery',name:'Nursery Two',start:'L',steps:['leave','plant','nurL','plant'],preset:true,tier:'Advanced',strat:'low',
+      req:st=>st.reach<3?'Needs a Two-Stage Elevator':null},
+    {id:'b-seeds',name:'Seed Sweep',start:'R',steps:['leave','plant','seedR','plant','seedC','plant'],preset:true,tier:'Advanced',strat:'high',
+      req:st=>!st.can.sapling.floor?'Needs a floor intake':null},
+    {id:'b-nest',name:'Plant + Nest',start:'C',steps:['leave','plant','nestC','hang'],preset:true,tier:'Advanced',strat:'nest',
+      req:st=>!st.nestLv?'Needs a Nest Hook or Ring Spear':null},
+    {id:'b-sprout',name:'Emergent Three',start:'L',steps:['leave','plantHi','seedL','plantHi','seedC','plantHi'],preset:true,tier:'Advanced',strat:'high',
+      req:st=>st.reach<4?'Needs an Emergent Elevator':!st.can.sapling.floor?'Needs a floor intake':null},
+  ],
+  drawParts(ctx,b,F,s,T,o){
+    const i=b.intake.id, a=b.arm.id, n=b.nest.id, k=b.climber.id;
+    // sapling intake
+    ctx.fillStyle='#8B97A6';
+    if(i==='rootfirst'){ctx.fillRect(T-.05*s,-F*.42,.38*s,F*.84);ctx.strokeStyle='#5BBF4A';ctx.lineWidth=Math.max(1,s*.05);for(let q=0;q<5;q++){const yy=-F*.38+q*F*.19;ctx.beginPath();ctx.moveTo(T-.05*s,yy);ctx.lineTo(T+.33*s,yy);ctx.stroke()}}
+    else if(i==='ground'){ctx.fillRect(F/2-.28*s,-F*.4,.26*s,F*.8);ctx.fillStyle='#5BBF4A';ctx.fillRect(F/2-.06*s,-F*.12,.18*s,F*.24)}
+    else {ctx.fillStyle='#5D6875';ctx.beginPath();ctx.moveTo(-F/2,-F*.38);ctx.lineTo(-F*.18,-F*.12);ctx.lineTo(-F*.18,F*.12);ctx.lineTo(-F/2,F*.38);ctx.closePath();ctx.fill()}
+    // arm / elevator with the SAPLING gripper
+    const ew={pivot:.28,elev2:.36,elev3:.43,crown:.48}[a], nst={pivot:1,elev2:2,elev3:3,crown:3}[a];
+    ctx.fillStyle='#4A5563';ctx.fillRect(-F*.12,-F*ew,F*.2,F*ew*2);
+    ctx.strokeStyle='#C9D2DD';ctx.lineWidth=Math.max(1,s*.05);
+    for(let q=0;q<nst;q++){const inset=q*F*.05;ctx.strokeRect(-F*.12+inset*.4,-F*ew+inset,F*.2-inset*.8,F*ew*2-inset*2)}
+    ctx.fillStyle='#8A5A2B';ctx.fillRect(F*.08,-F*.09,F*.13,F*.18);
+    if(a==='crown'){ctx.fillStyle='#FFD23F';ctx.beginPath();ctx.arc(F*.02,0,F*.07,0,7);ctx.fill()}
+    // nest mech
+    if(n!=='none'){ctx.strokeStyle='#C9A66B';ctx.lineWidth=Math.max(1.5,s*(n==='spear'?.12:.09));ctx.beginPath();ctx.moveTo(F*.1,-F*.32);ctx.lineTo(F*(n==='spear'?.5:.42),-F*.32);ctx.stroke();
+      if(n==='spear'){ctx.beginPath();ctx.arc(F*.3,-F*.32,F*.08,0,7);ctx.stroke()}}
+    // climber
+    ctx.strokeStyle='#3DD68C';ctx.lineWidth=Math.max(1.5,s*.1);ctx.lineCap='round';
+    if(k==='hook'){for(const sy of [-1,1]){ctx.beginPath();ctx.moveTo(-F*.42,sy*F*.42);ctx.lineTo(-F*.24,sy*F*.42);ctx.stroke()}}
+    if(k==='winch'){ctx.fillStyle='#3DD68C';ctx.beginPath();ctx.arc(-F*.3,0,F*.12,0,7);ctx.fill();ctx.beginPath();ctx.moveTo(-F*.42,-F*.3);ctx.lineTo(-F*.42,F*.3);ctx.stroke()}
+    if(k==='tele'){ctx.lineWidth=Math.max(2,s*.16);ctx.beginPath();ctx.moveTo(-F*.42,-F*.44);ctx.lineTo(-F*.42,F*.44);ctx.stroke();ctx.fillStyle='#3DD68C';ctx.fillRect(-F*.36,-F*.08,F*.16,F*.16)}
+    ctx.lineCap='butt';
+    genDrawHeld(ctx,F,o);
+  },
+  modelParts(b,box,cyl,F,BT){
+    const i=b.intake.id, a=b.arm.id, n=b.nest.id, k=b.climber.id;
+    if(i==='rootfirst'){box(F+BT,F+BT+5,-12,12,1,4,'#8B97A6');box(F-2,F+BT+5,-12.8,-11.6,1,8,'#5D6875');box(F-2,F+BT+5,11.6,12.8,1,8,'#5D6875');cyl(F+BT+2.5,0,1.2,4,5,'#5BBF4A')}
+    else if(i==='ground'){box(F-3,F,-11,11,1,4,'#8B97A6');box(F-1,F+3,-3,3,2,5,'#5BBF4A')}
+    else {box(-F,-F+6,-10,-8,10,26,'#5D6875');box(-F,-F+6,8,10,10,26,'#5D6875');box(-F+1,-F+5,-8,8,10,12,'#4A5563')}
+    const h={pivot:28,elev2:36,elev3:40,crown:42}[a];
+    box(-3,-1,-10,-8,3,h,'#4A5563');box(-3,-1,8,10,3,h,'#4A5563');box(-3,-1,-10,10,h-2,h,'#5D6875');
+    if(a!=='pivot'){box(-1,0,-8,-7,4,h-3,'#C9D2DD');box(-1,0,7,8,4,h-3,'#C9D2DD')}
+    if(a==='elev3'||a==='crown'){box(0,1,-7,-6,5,h-5,'#8B97A6');box(0,1,6,7,5,h-5,'#8B97A6')}
+    const cz=a==='pivot'?16:20; box(-1,9,-6,6,cz,cz+5,'#5D6875'); box(4,11,-2,2,cz+1,cz+4,'#8A5A2B'); cyl(11,0,3,cz+1,cz+2,'#5BBF4A');
+    if(a==='crown') cyl(2,0,3.5,h,h+3,'#FFD23F');
+    if(n!=='none'){box(4,n==='spear'?16:13,-11,-9.5,cz-4,cz-2.5,'#C9A66B');if(n==='spear')cyl(10,-10.2,2.2,cz-4.5,cz-2,'#A8865A')}
+    if(k==='hook'){box(-12,-10,-12,-10,3,22,'#3DD68C');box(-12,-10,10,12,3,22,'#3DD68C');box(-12,-7,-12,-10,20,22,'#3DD68C');box(-12,-7,10,12,20,22,'#3DD68C')}
+    if(k==='winch'){cyl(-10,0,3.5,4,10,'#2A9E8C');box(-13,-9,-2,2,3,26,'#3DD68C');box(-15,-7,-6,6,24,27,'#3DD68C')}
+    if(k==='tele'){box(-13,-9,-2.5,2.5,3,38,'#3DD68C');box(-12.4,-9.6,-1.8,1.8,30,42,'#2A9E8C');box(-15,-7,-6,6,40,42,'#3DD68C')}
+  },
+});
+})();
+
 /* ===================== drawing ===================== */
 function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
 function shade(hex,k){const n=parseInt(hex.slice(1),16);let r=n>>16,g=n>>8&255,b=n&255;const f=v=>clamp(Math.round(k<0?v*(1+k):v+(255-v)*k),0,255);return '#'+((1<<24)|(f(r)<<16)|(f(g)<<8)|f(b)).toString(16).slice(1)}
@@ -36031,7 +36561,7 @@ function screenSetup(){
       <div><label>Robot color</label><div class="swatches">${TEAM_COLORS.map(c=>`<button class="sw ${c===SAVE.color?'on':''}" style="background:${c}" data-c="${c}" aria-label="${COLOR_NAMES[c]||'Color '+c}"></button>`).join('')}${customSwatch()}</div></div>
     </div>
     <div><label>Season${isNew?'':' (set when the robot was built)'}</label><div class="seasons" style="margin-top:8px">
-      ${(isNew?OPEN:[SAVE.season]).map(y=>`<button class="season ${y===selYear?'on':''}" data-year="${y}" ${isNew&&!have(y)?'':'disabled'} ${have(y)?'style="opacity:.45"':''}><div class="y">${y}</div><div class="disp" style="color:var(--fuel);font-weight:700">${SEASONS[y].name}</div><div class="muted" style="font-size:12px">${have(y)?'Already built':SEASONS[y].tagline}</div></button>`).join('')}
+      ${(isNew?OPEN:[SAVE.season]).map(y=>`<button class="season ${y===selYear?'on':''}" data-year="${y}" ${isNew&&!have(y)?'':'disabled'} ${have(y)?'style="opacity:.45"':''}><div class="y${SEASONS[y].label?' yl':''}">${seasonLabel(y)}</div><div class="disp" style="color:var(--fuel);font-weight:700">${SEASONS[y].name}</div><div class="muted" style="font-size:12px">${have(y)?'Already built':SEASONS[y].tagline}</div></button>`).join('')}
       ${isNew&&OPEN.length<seasonOrder().length?`<div class="season soon"><div class="y">+${seasonOrder().length-OPEN.length}</div><div class="disp">More seasons</div><div class="muted" style="font-size:12px">Coming soon — watch for announcements</div></div>`:''}
       ${FUTURE_SEASONS.map(f=>`<div class="season" style="opacity:.5"><div class="y">${f.year}</div><div class="disp">Locked</div><div class="muted" style="font-size:12px">${f.name}</div></div>`).join('')}
     </div></div>
@@ -36045,10 +36575,10 @@ function screenSetup(){
     const real=teamDB(selYear).BY_NUM.get(parseInt(tn.value,10));
     if(real){
       tmwrap.hidden=true;
-      found.innerHTML=`<div class="foundcard"><span class="tag ok">${selYear} FRC team</span><div><b>${esc(real.name)}</b><div class="muted" style="font-size:13px">${teamDesc(real)} · ${esc(real.loc)} · EPA ${real.epa}</div><div class="muted" style="font-size:13px">${real.d?'You will play '+districtName(real.d)+' teams at your district events, then the world&#39;s best at Champs.':'You will face high-profile robots at every event.'}</div></div></div>`;
+      found.innerHTML=`<div class="foundcard"><span class="tag ok">${teamsYear(selYear)} FRC team</span><div><b>${esc(real.name)}</b><div class="muted" style="font-size:13px">${teamDesc(real)} · ${esc(real.loc)} · EPA ${real.epa}</div><div class="muted" style="font-size:13px">${real.d?'You will play '+districtName(real.d)+' teams at your district events, then the world&#39;s best at Champs.':'You will face high-profile robots at every event.'}</div></div></div>`;
     } else {
       tmwrap.hidden=!tn.value;
-      found.innerHTML=tn.value?`<div class="muted" style="font-size:13px">No ${selYear} FRC team has that number. Name your team below — your opponents will be high-profile robots.</div>`:'';
+      found.innerHTML=tn.value?`<div class="muted" style="font-size:13px">No ${teamsYear(selYear)} FRC team has that number. Name your team below — your opponents will be high-profile robots.</div>`:'';
     }
   };
   tn.oninput=lookup; lookup();
@@ -36061,7 +36591,7 @@ function screenSetup(){
     if(!name){tm.focus();return toast('Give your team a name')}
     // one robot per team per season: open the existing one instead of making a duplicate
     const dup=isNew&&PROFILES.list.find(p=>p.team&&p.team.num===num&&p.season===selYear);
-    if(dup){SETUP_PREFILL=null;openProfile(dup.id);toast(`Team ${num} already has a ${selYear} robot — opened it`);return screenPit()}
+    if(dup){SETUP_PREFILL=null;openProfile(dup.id);toast(`Team ${num} already has a ${seasonLabel(selYear)} robot — opened it`);return screenPit()}
     SETUP_PREFILL=null;
     if(isNew&&SAVE.season!==selYear){const keep={id:SAVE.id,created:SAVE.created,color:SAVE.color,rpLadder:1};SAVE=Object.assign(freshSave(selYear),keep)}
     SAVE.team={num,name,real:!!real,district:real?real.d:null};persist();
@@ -36082,7 +36612,7 @@ function screenPit(){
     <span class="teamno">${SAVE.team.num}</span> <span class="muted" style="font-family:var(--body);font-weight:600">${esc(SAVE.team.name)}</span></button>
     <span class="coins"><span class="coin"></span>${SAVE.credits}</span>${soundBtn()}</div>
   <div class="preview" style="height:300px"><canvas id="pv" aria-label="3D view of your robot. Drag to rotate."></canvas>
-    <div class="ov"><div class="col" style="gap:6px;align-items:flex-start"><div class="tag fuel">${S.year} · ${S.name} · PIT</div><div class="muted disp" style="font-size:11px;letter-spacing:.08em">DRAG TO ROTATE</div></div>
+    <div class="ov"><div class="col" style="gap:6px;align-items:flex-start"><div class="tag fuel">${seasonLabel(S.year)} · ${S.name} · PIT</div><div class="muted disp" style="font-size:11px;letter-spacing:.08em">DRAG TO ROTATE</div></div>
       <div style="text-align:right"><div class="disp" style="font-size:30px;font-weight:700;line-height:1">${powerOf(st)}</div><div class="muted disp" style="font-size:11px;letter-spacing:.1em">POWER</div></div></div>
     <div class="pvfoot"><span class="weight ${over?'over':''}">${st.weight} / ${S.weightLimit} lb${over?' · over':''}</span>${(h=>`<span class="tag ${h.ok?'ok':'bad'}">${h.text}</span>`)(S.heightTag(st,model))}</div>
   </div>
@@ -36093,7 +36623,7 @@ function screenPit(){
       ${bannerStrip(SAVE)}</div>
       <div style="text-align:right"><div class="disp" style="font-weight:700">${r.w}-${r.l}-${r.t}</div><div class="muted" style="font-size:12px">${r.played?(r.rp/r.played).toFixed(2):'0.00'} RP avg</div></div></div>
     <div class="row" style="gap:8px"><button class="btn-ghost grow" id="past">${ICONS.history}Matches${(SAVE.matches||[]).length?' · '+SAVE.matches.length:''}</button><button class="btn-ghost grow" id="lbp">${ICONS.trophy}Leaderboards</button></div>
-    ${SEASON_GUIDE[S.year]?`<button class="btn-ghost" id="guide">${ICONS.auto}Game guide · ${S.year} ${esc(S.name)}</button>`:''}
+    ${SEASON_GUIDE[S.year]?`<button class="btn-ghost" id="guide">${ICONS.auto}Game guide · ${seasonLabel(S.year)} ${esc(S.name)}</button>`:''}
     <h3 class="sect">Robot</h3>
     <div class="col" style="gap:8px">${S.slots.map(sl=>{const p=P(sl,SAVE.equip[sl]);return `<button class="slot" data-s="${sl}"><span class="ic">${slotIcon(sl)}</span><span class="grow"><span class="k">${S.slotNames[sl]}</span><br><span class="n">${p.name}</span>${p.main?lvPips(SAVE.owned[p.id]):''}</span><span class="muted disp" style="font-size:12px">${p.wt} lb</span></button>`}).join('')}</div>
     <h3 class="sect">Autos</h3>
@@ -36107,7 +36637,7 @@ function screenPit(){
     </div></div>
     <button class="btn-primary btn-big" id="play" ${over?'disabled':''}>${over?'Too heavy to compete':'Queue for a match'}</button>
     <button class="btn-ghost btn-big" id="practice" ${over?'disabled':''}>Practice match</button>
-    <p class="muted" style="font-size:12px;text-align:center;margin:0">Unofficial fan game inspired by the FIRST® Robotics Competition ${S.year} game ${S.name}. Team data: Statbotics ${S.year} snapshot. Field not to scale.</p>
+    <p class="muted" style="font-size:12px;text-align:center;margin:0">${S.mock?`${S.name} is a mock game written for FRC Team 2539’s 2027 mock kickoff: unofficial, not a FIRST® game. Team data: Statbotics ${teamsYear(S.year)} snapshot. Field not to scale.`:`Unofficial fan game inspired by the FIRST® Robotics Competition ${S.year} game ${S.name}. Team data: Statbotics ${S.year} snapshot. Field not to scale.`}</p>
   </div>`);
   Music.play('menu');
   $('#team').onclick=screenSetup; $('#menu').onclick=screenMenu; wireSound(); BACK=screenMenu;
@@ -36200,39 +36730,39 @@ function screenMenu(){
   const teams=[...groups.values()].sort((a,b)=>b.updated-a.updated);
   for(const g of teams){g.list.sort((a,b)=>b.season-a.season);g.latest=[...g.list].sort((a,b)=>(b.updated||0)-(a.updated||0))[0]}
   const chip=p=>{const lg=leagues(p)[leagueOf(p.trophies,p)];
-    if(!seasonOpen(p.season)) return `<button class="seasonchip locked" disabled aria-label="${p.season} ${SEASONS[p.season].name}: coming soon"><span class="sy">${p.season}</span><span class="sn">${SEASONS[p.season].name.replace("FIRST ","")}</span><span class="ss">${ICONS.lock} Coming soon</span><span class="ss">Robot saved</span></button>`;
-    return `<button class="seasonchip${cur&&cur.id===p.id?' cur':''}" data-resume="${p.id}" aria-label="Play ${p.season} ${SEASONS[p.season].name}">
-      <span class="sy">${p.season}</span><span class="sn">${SEASONS[p.season].name.replace("FIRST ","")}</span>
+    if(!seasonOpen(p.season)) return `<button class="seasonchip locked" disabled aria-label="${seasonLabel(p.season)} ${SEASONS[p.season].name}: coming soon"><span class="sy${SEASONS[p.season].label?' syl':''}">${seasonLabel(p.season)}</span><span class="sn">${SEASONS[p.season].name.replace("FIRST ","")}</span><span class="ss">${ICONS.lock} Coming soon</span><span class="ss">Robot saved</span></button>`;
+    return `<button class="seasonchip${cur&&cur.id===p.id?' cur':''}" data-resume="${p.id}" aria-label="Play ${seasonLabel(p.season)} ${SEASONS[p.season].name}">
+      <span class="sy${SEASONS[p.season].label?' syl':''}">${seasonLabel(p.season)}</span><span class="sn">${SEASONS[p.season].name.replace("FIRST ","")}</span>
       <span class="ss">${esc(lg.name.replace(' District Event',' Dist.').replace('Championship','Champs'))}</span><span class="ss">${(p.banners||[]).length?`<i class="bbdot"></i>×${p.banners.length} · `:''}${p.trophies} RP</span><span class="ss">${p.rec.w}-${p.rec.l}-${p.rec.t} · ${powerOf(buildStats(buildOf(p),p.season),p.season)} PWR</span></button>`};
   const card=g=>{const L=g.latest, missing=openSeasons().filter(y=>!g.list.some(p=>p.season===y));
     return `<div class="teamcard"><div class="row" style="gap:10px;align-items:center"><div class="rcswatch" style="background:${L.color}"></div>
       <div class="grow" style="min-width:0"><div class="row" style="gap:8px"><span class="teamno" style="font-size:22px">${g.num}</span><span class="nm">${esc(L.team.name)}</span></div>
       <div class="muted" style="font-size:12px">${g.list.length} season${g.list.length>1?'s':''}${g.updated?' · last played '+new Date(g.updated).toLocaleDateString(undefined,{month:'short',day:'numeric'}):''}</div></div>
       <button class="ib btn-ghost" data-manage="${g.num}" aria-label="Manage team ${g.num}">${ICONS.trash}</button></div>
-      <div class="chips2">${g.list.map(chip).join('')}${missing.map(y=>`<button class="seasonchip add new" data-addseason="${g.num}" data-y="${y}" aria-label="Build a ${y} ${esc(SEASONS[y].name)} robot for team ${g.num}"><span class="sy">${y}</span><span class="sn">${esc(SEASONS[y].name.replace("FIRST ",""))}</span><span class="ss"><b class="newtag">${earlyAccess(y)?'EARLY ACCESS':'NEW'}</b></span><span class="ss">+ Build robot</span></button>`).join('')}</div></div>`};
+      <div class="chips2">${g.list.map(chip).join('')}${missing.map(y=>`<button class="seasonchip add new" data-addseason="${g.num}" data-y="${y}" aria-label="Build a ${seasonLabel(y)} ${esc(SEASONS[y].name)} robot for team ${g.num}"><span class="sy${SEASONS[y].label?' syl':''}">${seasonLabel(y)}</span><span class="sn">${esc(SEASONS[y].name.replace("FIRST ",""))}</span><span class="ss"><b class="newtag">${earlyAccess(y)?'EARLY ACCESS':'NEW'}</b></span><span class="ss">+ Build robot</span></button>`).join('')}</div></div>`};
   // every season this player can play, front and centre: resume the robot, or start one (for your latest team)
   const latestTeam=teams[0]||null, robotsIn=y=>PROFILES.list.filter(p=>p.team&&p.season===y).sort((a,b)=>(b.updated||0)-(a.updated||0));
   const fresh=openSeasons().filter(y=>!robotsIn(y).length), unseen=teams.length?fresh.filter(y=>!(SCFG.newSeen||[]).includes(y)):[];   // only nudge players who already have a robot
   const seasonCard=y=>{const R=robotsIn(y), p=R[0], lg=p?leagues(p)[leagueOf(p.trophies,p)]:null;
-    return `<button class="seasoncard${R.length?'':' fresh'}" data-season="${y}" aria-label="${R.length?'Play':'Start'} ${y} ${esc(SEASONS[y].name)}">
-      <span class="row" style="gap:6px;align-items:center;width:100%"><span class="sy">${y}</span>${earlyAccess(y)?'<b class="newtag">EARLY ACCESS</b>':!R.length?'<b class="newtag">NEW</b>':''}</span>
+    return `<button class="seasoncard${R.length?'':' fresh'}" data-season="${y}" aria-label="${R.length?'Play':'Start'} ${seasonLabel(y)} ${esc(SEASONS[y].name)}">
+      <span class="row" style="gap:6px;align-items:center;width:100%;flex-wrap:wrap"><span class="sy${SEASONS[y].label?' syl':''}">${seasonLabel(y)}</span>${earlyAccess(y)?'<b class="newtag">EARLY ACCESS</b>':!R.length?'<b class="newtag">NEW</b>':''}</span>
       <span class="sn">${esc(SEASONS[y].name)}</span>
       <span class="ss">${p?`${p.team.num} · ${esc(lg.name.replace(' District Event',' Dist.').replace('Championship','Champs'))}`:latestTeam?`Build team ${latestTeam.num}’s robot`:'Build your robot'}</span>
       <span class="sgo">${R.length?'Play ›':'+ Start ›'}</span></button>`};
   const seasonsHTML=`<h3 class="sect">Seasons</h3><div class="seasoncards">${openSeasons().map(seasonCard).join('')}${openSeasons().length<seasonOrder().length?`<div class="seasoncard soonc"><span class="sy">+${seasonOrder().length-openSeasons().length}</span><span class="sn">More seasons</span><span class="ss">Coming soon — watch for announcements</span></div>`:''}</div>`;
   const newBanner=unseen.length?`<div class="card newseason" id="newseason"><div class="row" style="gap:12px;align-items:flex-start"><span class="annic">${ICON_MEGA}</span><div class="grow">
-      <b class="disp" style="font-size:18px">${unseen.length>1?unseen.length+' new seasons are open':`${unseen[0]} ${esc(SEASONS[unseen[0]].name)} is open${earlyAccess(unseen[0])?' — early access, just for you':''}!`}</b>
-      <div class="muted" style="font-size:13px;margin-top:2px">${unseen.length>1?unseen.map(y=>y+' '+esc(SEASONS[y].name)).join(' · '):'Build a robot and play it now.'}</div>
-      <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">${unseen.map(y=>`<button class="btn-primary" data-season="${y}" style="min-height:42px">Build a ${y} robot</button>`).join('')}</div></div>
+      <b class="disp" style="font-size:18px">${unseen.length>1?unseen.length+' new seasons are open':`${seasonLabel(unseen[0])} ${esc(SEASONS[unseen[0]].name)} is open${earlyAccess(unseen[0])?' — early access, just for you':''}!`}</b>
+      <div class="muted" style="font-size:13px;margin-top:2px">${unseen.length>1?unseen.map(y=>seasonLabel(y)+' '+esc(SEASONS[y].name)).join(' · '):'Build a robot and play it now.'}</div>
+      <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">${unseen.map(y=>`<button class="btn-primary" data-season="${y}" style="min-height:42px">Build a ${seasonLabel(y)} robot</button>`).join('')}</div></div>
       <button class="btn-ghost ib" id="nsx" aria-label="Hide this">${ICONS.x}</button></div></div>`:'';
   show(`<div class="row" style="justify-content:flex-end;gap:8px;padding:12px 16px 0">${bellBtn()}${soundBtn()}</div>
   <div class="title-hero" style="padding-top:8px"><div class="tag fuel" style="display:inline-block;margin-bottom:12px">FRC-inspired robot battler</div>
-    <h1 class="logo">BOTS</h1><div class="acr"><b>B</b>uild · <b>O</b>ptimize · <b>T</b>eam · <b>S</b>core</div><p class="muted" style="margin:10px 0 0">${openSeasons().length>1?openSeasons().length+' FRC seasons':'FRC '+openSeasons()[0]+' · '+SEASONS[openSeasons()[0]].name}${openSeasons().length<seasonOrder().length?' · more coming soon':''}</p></div>
+    <h1 class="logo">BOTS</h1><div class="acr"><b>B</b>uild · <b>O</b>ptimize · <b>T</b>eam · <b>S</b>core</div><p class="muted" style="margin:10px 0 0">${openSeasons().length>1?openSeasons().length+' FRC seasons':'FRC '+seasonLabel(openSeasons()[0])+' · '+SEASONS[openSeasons()[0]].name}${openSeasons().length<seasonOrder().length?' · more coming soon':''}</p></div>
   <div class="pad col">
     <div id="instslot">${installCardHTML()}</div>
     ${pushPromptCardHTML()}
     ${newBanner}
-    ${cur?`<button class="btn-primary btn-big" id="cont">Continue · ${cur.team.num} · ${cur.season}</button>`:''}
+    ${cur?`<button class="btn-primary btn-big" id="cont">Continue · ${cur.team.num} · ${seasonLabel(cur.season)}</button>`:''}
     <button class="${cur?'':'btn-primary '}btn-big" id="new">New robot</button>
     <button class="btn-ghost btn-big" id="lbm">${ICONS.trophy} Leaderboards${lbJoined()?' · '+esc(LBS.nickname):''}</button>
     ${seasonsHTML}
@@ -36256,7 +36786,7 @@ function screenMenu(){
   if($('#nsx'))$('#nsx').onclick=()=>{unseen.forEach(markSeen);screenMenu()};
   app.querySelectorAll('[data-manage]').forEach(b=>b.onclick=()=>{const g=groups.get(+b.dataset.manage);
     const el=sheet(`<h2>Team ${g.num}</h2><p class="muted">Delete one season's robot (its parts, credits, autos, record and replays), or the whole team. This can't be undone.</p>
-      <div class="col" style="gap:8px;margin-top:10px">${g.list.map(p=>`<div class="row" style="gap:8px"><span class="grow"><b>${p.season} ${SEASONS[p.season].name}</b><br><span class="muted" style="font-size:12px">${p.rec.w}-${p.rec.l}-${p.rec.t} · ${p.credits} credits</span></span><button class="btn-ghost" data-delone="${p.id}" style="color:var(--red)">Delete</button></div>`).join('')}
+      <div class="col" style="gap:8px;margin-top:10px">${g.list.map(p=>`<div class="row" style="gap:8px"><span class="grow"><b>${seasonLabel(p.season)} ${SEASONS[p.season].name}</b><br><span class="muted" style="font-size:12px">${p.rec.w}-${p.rec.l}-${p.rec.t} · ${p.credits} credits</span></span><button class="btn-ghost" data-delone="${p.id}" style="color:var(--red)">Delete</button></div>`).join('')}
       <button id="delall" style="background:var(--red);color:#fff;margin-top:6px">Delete team ${g.num} (${g.list.length} season${g.list.length>1?'s':''})</button>
       <button class="btn-ghost" id="keep">Keep everything</button></div>`,screenMenu);
     el.querySelector('#keep').onclick=()=>{el.remove();screenMenu()};
@@ -36519,7 +37049,7 @@ function screenSummary(S,fresh){
   const when=new Date(S.date).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   show(`${fresh?'':`<div class="topbar"><button class="btn-ghost" id="backpm" style="padding:0 14px">${ICONS.back} Past matches</button><div class="grow"></div><span class="muted" style="font-size:13px">${when}</span></div>`}
   <div id="summary">
-  <div class="brandbar"><div class="blogo">BOTS</div><div class="bacr"><b>B</b>uild · <b>O</b>ptimize · <b>T</b>eam · <b>S</b>core</div><div class="tag">${S.season.year} · ${S.season.name}</div></div>
+  <div class="brandbar"><div class="blogo">BOTS</div><div class="bacr"><b>B</b>uild · <b>O</b>ptimize · <b>T</b>eam · <b>S</b>core</div><div class="tag">${seasonLabel(S.season.year)} · ${S.season.name}</div></div>
   <div class="banner" style="padding-top:12px"><div class="tag" style="display:inline-block">${matchLabel(S)} · ${esc(S.league)}</div>
     <h1 style="color:${resCol};margin-top:8px">${res==='win'?'VICTORY':res==='loss'?'DEFEAT':'TIE'}</h1>
     <div class="final"><span style="color:${S.us.color}">${S.my}</span><span class="muted" style="font-size:20px">–</span><span style="color:${S.them.color}">${S.th}</span></div></div>
@@ -36594,7 +37124,7 @@ function summaryImage(S){
   x.textAlign='center'; x.textBaseline='alphabetic';
   x.font=F(700,150); x.fillStyle='#7a5f00'; x.fillText('BOTS',W/2,178); x.fillStyle='#F5C518'; x.fillText('BOTS',W/2,170);
   x.font=F(600,34); x.fillStyle='#9AA6B5'; x.fillText('BUILD  ·  OPTIMIZE  ·  TEAM  ·  SCORE',W/2,226);
-  x.font=F(700,30); x.fillStyle='#9AA6B5'; x.fillText(`${S.season.year} ${S.season.name}  ·  ${matchLabel(S).toUpperCase()}  ·  ${S.league.toUpperCase()}`,W/2,320);
+  x.font=F(700,30); x.fillStyle='#9AA6B5'; x.fillText(`${seasonLabel(S.season.year)} ${S.season.name}  ·  ${matchLabel(S).toUpperCase()}  ·  ${S.league.toUpperCase()}`,W/2,320);
   const resCol=S.res==='win'?'#3DD68C':S.res==='loss'?'#E5484D':'#F5C518';
   x.font=F(700,110); x.fillStyle=resCol; x.fillText(S.res==='win'?'VICTORY':S.res==='loss'?'DEFEAT':'TIE',W/2,450);
   x.font=F(700,140); x.fillStyle=S.us.color; x.textAlign='right'; x.fillText(S.my,W/2-50,610);
@@ -36679,7 +37209,7 @@ let LAST_PRACTICE=null;   // the line-up the player last picked
 function blueBannerHTML(b,year){
   const champ=b.level>=4;
   return `<div class="bluebanner" role="img" aria-label="Blue banner: ${esc(b.name)} ${champ?'champions':'winner'}"><div class="bbflag">
-    <div class="bbtop">BOTS · ${year||b.season}</div><div class="bbtitle">${esc(champ?'Einstein Champions':b.name)}</div><div class="bbsub">${champ?'World Champions':'Event Winner'}</div></div>
+    <div class="bbtop">BOTS · ${seasonLabel(year||b.season)}</div><div class="bbtitle">${esc(champ?'Einstein Champions':b.name)}</div><div class="bbsub">${champ?'World Champions':'Event Winner'}</div></div>
     <div class="bbcap">BLUE BANNER EARNED</div></div>`;
 }
 /* small banner row for the Pit */
@@ -36693,7 +37223,7 @@ function screenPractice(prev){
   const labels=['Partner 1','Partner 2','Opponent 1','Opponent 2','Opponent 3'];
   show(`<div class="topbar"><button class="btn-ghost" id="pbk" style="padding:0 14px">${ICONS.back} Pit</button><div class="grow"></div><span class="tag" style="color:#8DB9FF">PRACTICE</span></div>
     <div class="pad col" style="gap:12px">
-      <div><h1 style="font-size:28px">Practice match</h1><p class="muted" style="margin:4px 0 0;font-size:14px">Pick any ${year} FRC teams or leave a spot on auto-fill. Practice doesn't count toward your record or ranking points, but you still earn credits to upgrade your robot.</p></div>
+      <div><h1 style="font-size:28px">Practice match</h1><p class="muted" style="margin:4px 0 0;font-size:14px">Pick any ${teamsYear(year)} FRC teams or leave a spot on auto-fill. Practice doesn't count toward your record or ranking points, but you still earn credits to upgrade your robot.</p></div>
       ${[0,1].map(g=>`<div class="card col" style="gap:10px"><b class="disp" style="color:${g?'var(--red)':'#8DB9FF'}">${g?'Opponents':'Your partners'}</b>
         ${labels.map((l,i)=>(i<2)===(g===0)?`<div class="prow"><label for="ps${i}" class="sm">${l}</label><div class="row" style="gap:8px"><input id="ps${i}" data-ps="${i}" type="number" inputmode="numeric" min="1" max="99999" placeholder="Auto-fill" value="${esc(slots[i])}"><button class="ib btn-ghost" data-clear="${i}" aria-label="Auto-fill ${l}">${ICONS.x}</button></div><div class="pfound muted" id="pf${i}"></div></div>`:'').join('')}</div>`).join('')}
       <div class="row" style="gap:8px"><button class="btn-ghost grow" id="pauto">Auto-fill all</button><button class="btn-primary grow" id="pgo">Set up match</button></div>
@@ -36703,7 +37233,7 @@ function screenPractice(prev){
     if(!v){out.textContent='Random team from your current event';out.className='pfound muted';return}
     const t=db.BY_NUM.get(+v);
     if(+v===SAVE.team.num){out.textContent='That’s you!';out.className='pfound bad';return}
-    out.textContent=t?`${t.name} · ${t.d?districtName(t.d)+' · ':''}EPA ${t.epa}`:`No team ${v} played in ${year}`; out.className='pfound '+(t?'ok':'bad')};
+    out.textContent=t?`${t.name} · ${t.d?districtName(t.d)+' · ':''}EPA ${t.epa}`:`No team ${v} played in ${teamsYear(year)}`; out.className='pfound '+(t?'ok':'bad')};
   app.querySelectorAll('[data-ps]').forEach(x=>{x.oninput=()=>look(+x.dataset.ps);look(+x.dataset.ps)});
   app.querySelectorAll('[data-clear]').forEach(b=>b.onclick=()=>{$('#ps'+b.dataset.clear).value='';look(+b.dataset.clear)});
   $('#pauto').onclick=()=>{for(let i=0;i<5;i++){$('#ps'+i).value='';look(i)}};
@@ -36711,7 +37241,7 @@ function screenPractice(prev){
     const nums=slots.map(v=>v.trim()?+v:null), seen=new Set([SAVE.team.num]);
     for(let i=0;i<5;i++){const n=nums[i];if(n==null)continue;
       if(n===SAVE.team.num) return toast('You can’t play against yourself — pick another team');
-      if(!db.BY_NUM.get(n)) return toast(`No team ${n} played in ${year}`);
+      if(!db.BY_NUM.get(n)) return toast(`No team ${n} played in ${teamsYear(year)}`);
       if(seen.has(n)) return toast(`Team ${n} is listed twice`); seen.add(n)}
     const tier=leagueOf(SAVE.trophies), pool=poolFor(leagues()[tier]), mid=pool[Math.floor(pool.length/2)].pct;
     const teams=nums.map(n=>{if(n==null)return null;const t=db.BY_NUM.get(n);return {num:t.num,name:t.name,real:t,epa:t.epa,build:realBuild(t,tier,mid),color:pick(TEAM_COLORS)}});
@@ -36725,7 +37255,7 @@ function screenPractice(prev){
    A random install ID (no name, email or device info) plus small events: app opened, robot created, match played,
    replay / video / share / guide used. Batched, sent to the BOTS Admin database, never shown to other players.
    Players can turn it off from the main menu; the queue is dropped when they do. */
-const APP_VERSION='4.35';
+const APP_VERSION='4.36';
 const TELE_KEY='bots_usage_v1';
 const uuid4=()=>{if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();const b=new Uint8Array(16);crypto.getRandomValues(b);b[6]=b[6]&15|64;b[8]=b[8]&63|128;
   const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`};
@@ -36982,7 +37512,7 @@ function annHTML(a){
     ${a.personal?'<span class="tag fuel" style="margin-left:6px;font-size:10px">Just for you</span>':''}
     ${a.body?`<p class="muted" style="margin:4px 0 0;font-size:14px">${esc(a.body)}</p>`:''}
     <div class="muted" style="font-size:11px;margin-top:4px">${new Date(a.created_at).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</div>
-    ${canBuild?`<button class="btn-primary" data-build="${a.year}" style="margin-top:8px;min-height:40px">Build a ${a.year} ${esc(SEASONS[a.year].name)} robot</button>`:''}</div></div></div>`;
+    ${canBuild?`<button class="btn-primary" data-build="${a.year}" style="margin-top:8px;min-height:40px">Build a ${seasonLabel(a.year)} ${esc(SEASONS[a.year].name)} robot</button>`:''}</div></div></div>`;
 }
 function wireBuild(el){el.querySelectorAll('[data-build]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.sheet-bg').forEach(x=>x.remove());buildFor(b.dataset.build)})}
 function showAnnouncement(a){
@@ -37041,6 +37571,9 @@ if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('messa
 /* ---------- what's new: shown once after BOTS updates ----------
    Notes ship with the app. App-wide notes show for everyone; season notes only for seasons this player can play. */
 const WHATS_NEW=[
+  {v:'4.36',seasons:{2099:['New: 2539 MOCK · BIOBLOOM, Team 2539’s mock 2027 game. Each match lights 3 FACES of each shared GROVE in your color: plant SAPLINGS, hang NESTS, build HABITATS and SET your KEYSTONE.',
+    'ENDGAME is a tug-of-war on the SKYWALK CHAINS: the first robot to pull its END down LOCKS the CHAIN and climbs from the low HANDLE.',
+    'SCORE IN picks the GROVE layer, or HABITAT to fill whatever a FACE still needs. Tap your NURSERY to load a SAPLING (or the KEYSTONE in ENDGAME).']}},
   {v:'4.35',seasons:{2019:['Robots drive much smarter. They plan their way around both halves of the CARGO SHIP, the ROCKETS and the raised HAB instead of pushing into HAB corners or stopping on the wrong side of the ship, and they steer around a robot that’s parked loading or placing.',
     'Partners stop getting tangled: a robot that just loaded backs out for the next one, robots pick the other loading station when one is busy, and two robots no longer try to squeeze onto neighbouring spots on the same ROCKET face.',
     'A robot with nothing left to score no longer sits still: in the END GAME it goes to climb right away, and before that AI robots play defense (your robot shows a hint; tap DEFEND if you want it).',
@@ -37099,7 +37632,7 @@ function newsFor(rel){   // just the parts this player can use
 function newsHTML(rel){
   const n=newsFor(rel), li=t=>`<li>${esc(t)}</li>`;
   return `${n.app.length?`<ul class="wn">${n.app.map(li).join('')}</ul>`:''}
-    ${n.seasons.map(([y,l])=>`<div class="wns"><span class="tag fuel" style="font-size:11px">${y} · ${esc(SEASONS[y].name)}</span><ul class="wn">${l.map(li).join('')}</ul></div>`).join('')}`;
+    ${n.seasons.map(([y,l])=>`<div class="wns"><span class="tag fuel" style="font-size:11px">${seasonLabel(y)} · ${esc(SEASONS[y].name)}</span><ul class="wn">${l.map(li).join('')}</ul></div>`).join('')}`;
 }
 const hasNews=rel=>{const n=newsFor(rel);return n.app.length+n.seasons.length>0};
 function whatsNewSheet(since){   // since = last version seen (only newer notes), or null for the full list
@@ -37217,7 +37750,7 @@ function screenLeaderboard(back,opts={}){
   const renderPick=()=>{
     app.querySelectorAll('[data-board]').forEach(b=>b.classList.toggle('on',b.dataset.board===st.board));
     if(st.board==='all'){pick.innerHTML='';return}
-    pick.innerHTML=`<div class="lbseasons">${openSeasons().map(y=>`<button data-lbs="${y}" class="${y===st.season?'on':''}">${y}</button>`).join('')}</div>
+    pick.innerHTML=`<div class="lbseasons">${openSeasons().map(y=>`<button data-lbs="${y}" class="${y===st.season?'on':''}">${seasonLabel(y)}</button>`).join('')}</div>
       ${st.board==='district'?`<select id="lbdist" aria-label="District">${districtsFor(st.season).map(d=>`<option value="${d}" ${d===st.district?'selected':''}>${esc(districtName(d))}</option>`).join('')}</select>`:''}`;
     pick.querySelectorAll('[data-lbs]').forEach(b=>b.onclick=()=>{st.season=+b.dataset.lbs;if(!districtsFor(st.season).includes(st.district))st.district=districtsFor(st.season)[0]||null;renderPick();load()});
     const sel=$('#lbdist'); if(sel) sel.onchange=()=>{st.district=sel.value;load()};
@@ -37236,7 +37769,7 @@ function screenLeaderboard(back,opts={}){
       if(mine&&mine.rows&&mine.rows.length&&!rows.some(r=>r.player_id===LBS.id)){
         const cmp=(a,b)=>b.rp-a.rp||b.banners-a.banners||b.wins-a.wins||new Date(a.updated_at)-new Date(b.updated_at);
         rows=rows.concat(mine.rows).sort(cmp).slice(0,100)}
-      const title=st.board==='all'?'All Seasons':st.board==='season'?`${st.season} ${SEASONS[st.season].name}`:st.board==='district'?`${st.season} · ${districtName(st.district||'')} District`:`${st.season} · Regional teams`;
+      const title=st.board==='all'?'All Seasons':st.board==='season'?`${seasonLabel(st.season)} ${SEASONS[st.season].name}`:st.board==='district'?`${seasonLabel(st.season)} · ${districtName(st.district||'')} District`:`${seasonLabel(st.season)} · Regional teams`;
       list.innerHTML=`<div class="row" style="padding:10px 12px 4px"><b class="disp grow">${esc(title)}</b><span class="muted" style="font-size:12px">${rows.length?rows.length+(rows.length===100?'+':'')+' listed':''}</span></div>`+
         (rows.length?`<table class="lbt"><tbody>${rows.map((r,i)=>{const mine=lbJoined()&&r.player_id===LBS.id;
           return `<tr class="${mine?'me':''}"><td class="rk">${i+1}</td><td class="who"><b>${esc(r.nickname)}</b><div class="tn">${st.board==='all'?`${r.seasons} season${r.seasons>1?'s':''} · ${r.robots} robot${r.robots>1?'s':''}`:`${r.team_num} ${esc(r.team_name)}${r.district&&st.board!=='district'?' · '+esc(districtName(r.district)):''}`}</div></td>
@@ -37254,6 +37787,10 @@ function screenLeaderboard(back,opts={}){
 }
 /* ---------- season guides: shown when a robot is built for a new season (and from the Pit) ---------- */
 const SEASON_GUIDE={
+  2099:{overview:'Team 2539’s mock 2027 game. At the start of AUTO each shared GROVE lights 3 FACES red and 3 blue: you score only on your color’s FACES, on BOTH GROVES, with no safe zone. Plant SAPLINGS in the layers, hang NESTS from the MEADOW, build HABITATS, SET your KEYSTONE in a CROWN, then win the CHAIN tug-of-war at the SKYWALK.',
+    scoring:['SAPLINGS: FOREST FLOOR 2 · UNDERSTORY 3 · CANOPY 4 · EMERGENT 6 (3 / 4 / 6 / 8 in AUTO)','NEST on a BRANCH: 5 (6 in AUTO)','HABITAT (UNDERSTORY + CANOPY + EMERGENT + a NEST on one FACE): 5, or 10 on the GROVE with your KEYSTONE','KEYSTONE SET in a CROWN (ENDGAME): 10','CHAINS: CLIMB 15 · CHAIN TOUCH 3 · LEAVE: 3','RP: SPROUT (all leave + 3 PLANTED in AUTO) · BIODIVERSITY (4 HABITATS) · TREETOP (2 CHAIN TOUCHES incl. a CLIMB) — wins are worth 3'],
+    tips:['Only your color’s FACES score, and half of them are on the other GROVE — across the field, where anyone can defend you.','HABITATS are the big points: every FACE needs an EMERGENT SAPLING, so an Emergent Elevator is the key upgrade. SCORE IN HABITAT fills whatever a FACE still needs.','There are only 20 NESTS for both alliances, all in the MEADOW. A Ring Spear hangs them fast.','In ENDGAME the first robot to pull its CHAIN END down LOCKS it and climbs from the low HANDLE. A Power Winch wins the tug-of-war; a Telescoping Climber can still climb a CHAIN the other alliance locked.','A Crown Lift grabs your KEYSTONE when ENDGAME starts (or tap your NURSERY): SET it on the GROVE where you have the most HABITATS to double them.','If both alliances build 2 HABITATS, COOPERTITION drops the BIODIVERSITY RP to 3. Thresholds rise at district championships and the Championship.'],
+    note:'BIOBLOOM was written for FRC Team 2539, the Krypton Cougars, for their 2027 mock kickoff. It’s an unofficial practice game, not a FIRST® game, and not a prediction of the real 2027 game.'},
   2026:{overview:'Score FUEL in your HUB while it’s active, cross the BUMPS or slip under the TRENCH, and climb the TOWER. After AUTO the HUBS take turns being active, so timing matters as much as volume.',
     scoring:['FUEL in an active HUB: 1 each','AUTO TOWER climb (LEVEL 1): 15','END GAME TOWER: LEVEL 1 10 · LEVEL 2 20 · LEVEL 3 30','RP: ENERGIZED (100 FUEL) · SUPERCHARGED (360 FUEL) · TRAVERSAL (50 TOWER pts)'],
     tips:['Win AUTO and your HUB goes inactive first in SHIFT 1 — stockpile FUEL in a big hopper while it’s off.','Short robots use the TRENCH; tall hoppers and dual turrets have to go over the BUMPS. The Net holds 50 FUEL and still fits under the TRENCH.','Shooter and intake rate are your biggest upgrades; the Super Dumper is the best shooter in the game.','Use Feed to pull FUEL from the center, and Play Defense to cross over and slow their best shooter.','A climber pays off twice: 15 in AUTO and up to 30 at the end.'],
@@ -37300,16 +37837,16 @@ function screenSeasonGuide(year,next,fromPit){
   if(fromPit) tele('guide',year);
   const S=SEASONS[year], G=SEASON_GUIDE[year]; if(!G) return next();
   show(`<div class="title-hero" style="padding-bottom:6px"><div class="tag fuel" style="display:inline-block;margin-bottom:10px">${fromPit?'GAME GUIDE':'NEW SEASON'}</div>
-      <div class="disp" style="font-size:44px;font-weight:700;line-height:1">${year}</div><h1 class="logo" style="font-size:40px;margin-top:4px">${esc(S.name)}</h1>
+      <div class="disp" style="font-size:${S.label?32:44}px;font-weight:700;line-height:1">${seasonLabel(year)}</div><h1 class="logo" style="font-size:40px;margin-top:4px">${esc(S.name)}</h1>
       <div class="muted disp" style="letter-spacing:.08em;font-size:12px;margin-top:6px">${esc(S.tagline||'')}</div></div>
     <div class="pad col" style="gap:12px">
       <div class="card"><b class="disp">The game</b><p style="margin:6px 0 0">${esc(G.overview)}</p></div>
       <div class="card"><b class="disp">How you score</b><ul class="glist">${G.scoring.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>
       <div class="card"><b class="disp">Guide to success</b><ol class="glist">${G.tips.map(x=>`<li>${esc(x)}</li>`).join('')}</ol></div>
       <button class="btn-primary btn-big" id="gnext">${fromPit?'Back to the Pit':'Build my robot'}</button>
-      <div class="col" style="gap:6px"><div class="muted" style="font-size:12px;text-align:center">Optional: learn the real game</div>
+      ${G.manual?`<div class="col" style="gap:6px"><div class="muted" style="font-size:12px;text-align:center">Optional: learn the real game</div>
         <div class="row" style="gap:8px"><button class="btn-ghost grow" data-url="${G.manual}">Game manual</button><button class="btn-ghost grow" data-url="${G.video}">${ICONS.play} Game video</button></div>
-        <p class="muted" style="font-size:11px;text-align:center;margin:2px 0 0">Links open FIRST’s official ${year} game manual (PDF) and the game animation on YouTube.</p></div>
+        <p class="muted" style="font-size:11px;text-align:center;margin:2px 0 0">Links open FIRST’s official ${year} game manual (PDF) and the game animation on YouTube.</p></div>`:`<p class="muted" style="font-size:12px;text-align:center;margin:0">${esc(G.note||'')}</p>`}
     </div>`);
   BACK=next; $('#gnext').onclick=next;
   app.querySelectorAll('[data-url]').forEach(b=>b.onclick=()=>openExternal(b.dataset.url));
@@ -37391,7 +37928,7 @@ function videoFrame(ctx,W,H,rp,S,AC,P,O,endK,introK=0){
   ctx.setTransform(1,0,0,1,0,0); ctx.fillStyle='#0E1116'; ctx.fillRect(0,0,W,H);
   // header: brand, season, scores, clock
   ctx.textBaseline='alphabetic'; ctx.textAlign='left'; ctx.font=F(700,40); ctx.fillStyle='#7a5f00'; ctx.fillText('BOTS',24,52); ctx.fillStyle='#F5C518'; ctx.fillText('BOTS',24,48);
-  ctx.font=F(600,15); ctx.fillStyle='#9AA6B5'; ctx.fillText(`${S.season.year} ${S.season.name} · ${matchLabel(S).toUpperCase()}`,24,72);
+  ctx.font=F(600,15); ctx.fillStyle='#9AA6B5'; ctx.fillText(`${seasonLabel(S.season.year)} ${S.season.name} · ${matchLabel(S).toUpperCase()}`,24,72);
   ctx.textAlign='right'; ctx.fillText(`Team ${S.team.num} · ${VIDEO_SPEED}× REPLAY`,W-24,72);
   const box=(x,A,label)=>{ctx.fillStyle=AC[A];rrect(ctx,x,84,150,46,10);ctx.fill();ctx.fillStyle='#fff';ctx.textAlign=x<W/2?'left':'right';ctx.font=F(600,12);ctx.fillText(label,x<W/2?x+12:x+138,101);ctx.font=F(700,26);ctx.fillText(m.total(A),x<W/2?x+12:x+138,125)};
   box(24,P,'YOU · '+S.myColor.toUpperCase()); box(W-174,O,(S.myColor==='blue'?'RED':'BLUE'));
@@ -37417,7 +37954,7 @@ function videoFrame(ctx,W,H,rp,S,AC,P,O,endK,introK=0){
         ctx.textAlign='right'; ctx.font=F(700,22); ctx.fillStyle=b.you?'#F5C518':'#E8ECF1'; ctx.fillText(b.pts,x+pw-16,y+24); ctx.font=F(400,12,'b'); ctx.fillStyle='#6B7686'; ctx.fillText('pts',x+pw-16,y+44)});
     };
     panel(24,S.us,P,'YOUR ALLIANCE'); panel(36+pw,S.them,O,'OPPONENTS');
-    ctx.textAlign='center'; ctx.font=F(600,16); ctx.fillStyle='#9AA6B5'; ctx.fillText(`${S.season.year} ${S.season.name} · ${matchLabel(S).toUpperCase()} · ${S.league}`,W/2,top+62+3*74+44);
+    ctx.textAlign='center'; ctx.font=F(600,16); ctx.fillStyle='#9AA6B5'; ctx.fillText(`${seasonLabel(S.season.year)} ${S.season.name} · ${matchLabel(S).toUpperCase()} · ${S.league}`,W/2,top+62+3*74+44);
     ctx.globalAlpha=1}
   // title card: season, event and the two alliances (by driver station), fading into the match
   if(introK>0){ctx.fillStyle=`rgba(14,17,22,${.95*introK})`;ctx.fillRect(0,0,W,H);ctx.globalAlpha=introK;
